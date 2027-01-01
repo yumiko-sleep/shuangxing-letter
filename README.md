@@ -3,18 +3,17 @@
 > 写给玉糕 / BY2 / 350 天的一封可拆封信。粉晶液态玻璃 + 晨雾极光，五阶段沉浸式体验，纯静态、可部署 GitHub Pages。
 
 > [!WARNING]
-> ## ⚠️ 发布前必须修改（MUST CHANGE BEFORE PUBLISHING）
+> ## 当前待补内容
 >
-> 1. **把暗号换成玉米蛋糕的生日**：当前临时预览暗号是 `20130807`，**发布前必须改为「玉米蛋糕的生日，YYYYMMDD 八位数字」**（例如 `20000101`）。
->    修改位置：[js/config.js](js/config.js) → `CONFIG.gate.passcode`
-> 2. **把音乐放进去**：把 BY2《双星》放到 [`assets/shuangxing.mp3`](assets/shuangxing.mp3)。当前不需要改代码；文件不存在时页面会自动优雅降级。
-> 3. **把信笺正文替换掉**：正文目前是优雅占位；替换 [js/config.js](js/config.js) 中 `CONFIG.letter.pages` 后，把 `CONFIG.letter.placeholder` 改为 `false`。
+> 1. **暗号已确定**：正式门禁暗号是 `20130807`，已写入 [js/config.js](js/config.js) → `CONFIG.gate.passcode`，无需再替换。
+> 2. **音乐待补**：把 BY2《双星》放到 [`assets/shuangxing.mp3`](assets/shuangxing.mp3)。当前不需要改代码；文件不存在时页面会自动优雅降级。
+> 3. **信笺正文待补**：正文目前是优雅占位；替换 [js/config.js](js/config.js) 中 `CONFIG.letter.pages` 后，把 `CONFIG.letter.placeholder` 改为 `false`。
 > 4. 替换/新增文案后运行 `python scripts/subset-fonts.py`，让中文字体子集覆盖新字；修改 CSS 后运行 `node scripts/build.mjs` 重新内联 CSS。
 
 线上预览：**https://yumiko-sleep.github.io/shuangxing-letter/**  
 GitHub 仓库：**https://github.com/yumiko-sleep/shuangxing-letter**
 
-> 说明：线上预览页仍使用临时暗号 `20130807`（旧预览暗号 `19920323` 已失效并被拒绝）。在改成玉米蛋糕生日之前，请不要把链接对外分发。页面已加 `noindex,nofollow` 与 [`robots.txt`](robots.txt) 防止被搜索引擎收录。
+> 说明：线上页面使用正式暗号 `20130807`（旧暗号 `19920323` 已失效并被拒绝）。页面保留 `noindex,nofollow` 与 [`robots.txt`](robots.txt)，避免被搜索引擎收录。
 
 ---
 
@@ -118,7 +117,7 @@ python -m http.server 4173 --bind 127.0.0.1
 
 ### 5.1 暗号
 
-编辑 [js/config.js](js/config.js) → `CONFIG.gate.passcode`。当前临时值 `20130807`，**发布前必须改为玉米蛋糕生日 YYYYMMDD 八位数字**。代码注释、本 README、页面顶部注释均已标注。
+编辑 [js/config.js](js/config.js) → `CONFIG.gate.passcode`。当前正式暗号：`20130807`。
 
 ### 5.2 音乐
 
@@ -176,7 +175,7 @@ git commit -m "Update"
 git push
 ```
 
-> 发布前再次提醒：`20130807` 只是预览暗号——请务必先改成**玉米蛋糕的生日（YYYYMMDD 八位数字）**，再把链接分享出去。
+> 当前正式暗号：`20130807`。BY2《双星》音频与信笺正文仍待补入。
 
 ---
 
