@@ -10,7 +10,7 @@
 > 2. **把音乐放进去**：把 BY2《双星》放到 [`assets/shuangxing.mp3`](assets/shuangxing.mp3)。当前不需要改代码；文件不存在时页面会自动优雅降级。
 > 3. **把信笺正文替换掉**：正文目前是优雅占位；替换 [js/config.js](js/config.js) 中 `CONFIG.letter.pages` 后，把 `CONFIG.letter.placeholder` 改为 `false`。
 
-预览地址（部署后）：**https://yumiko-sleep.github.io/shuangxing-letter/**
+线上预览地址：**https://yumiko-sleep.github.io/shuangxing-letter/**
 仓库地址：**https://github.com/yumiko-sleep/shuangxing-letter**
 
 > 说明：线上预览页仍使用临时暗号 `19920323`。在改成玉米蛋糕生日之前，请不要把链接对外分发。页面已加 `noindex,nofollow` 与 [`robots.txt`](robots.txt) 防止被搜索引擎收录。
@@ -38,7 +38,7 @@
 - **Liquid Glass Studio（[iyinchao/liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio)）**：WebGL2 / WebGPU 双后端，包含折射、色散、Fresnel 反射、形状融合（blob）、弹簧动画，MIT。它更接近「Liquid Glass 的参数化编辑器 / React + Leva 演示」，在 GitHub Pages 场景里引入整套 React/WebGL 编辑器过重，且 UI 内容放进玻璃形状依赖 WebGL 渲染。本项目研究其光学思路后，选择了轻量、零依赖、可直接作用于 DOM 内容的 `liquid-glass-svg`：它同样用 Snell 折射 / 圆角 SDF / RGB 位移图，且对 Safari、Firefox 自动降级。
 - **glass-refraction 等 CSS + SVG 折射组件**：同样采用 `feDisplacementMap + specular rim` 思路；最终采用封装更完整、带自动降级和 Web Component 入口的 `liquid-glass-svg`。
 - **Jaxon1216/fireworks-wishes**：Vite + TypeScript + tsParticles 3.9 的烟花祝福页，有三套文字主题与连续祝福轮播。我们吸收了「点击开始 → 烟花 + 文字 + 音效」的节奏设计，但改造成五阶段拆信彩蛋；音效未采用（本项目音乐为独立的《双星》占位）。
-- **FronNian/newyear、Annihilater/happynewyear**：Three.js + UnrealBloomPass + 3D 粒子 / 手势 / 3D 烟花倒计时，视觉冲击强，但 23,000 粒子 + Bloom 后处理对老手机和 GitHub Pages 首屏不友好。本项目改用 tsParticles Fireworks 的可调发射器与 DOM 轻量音符/星屑，保留粉金光晕与拖尾；没有拷贝其源码。
+- **FronNian/newyear、Annihilater/happynewyear**：两者都使用 Three.js 渲染 3D 粒子场景；Annihilater 另含 UnrealBloomPass 辉光与约 23,000 粒子烟花，FronNian 还叠加了手势控制、音频频谱与 3D 倒计时。视觉冲击强，但 3D 粒子 + Bloom 后处理对老手机和 GitHub Pages 首屏不友好。本项目改用 tsParticles Fireworks 的可调发射器与 DOM 轻量音符/星屑，保留粉金光晕与拖尾；没有拷贝其源码。
 - **dish32/New-Year-Template**：HTML/CSS/JS 可输入名字生成玻璃拟态新年祝福。我们借鉴了「个性化输入 → 生成祝福」的互动思路，将其改造为带暗号门禁的私人拆信流程。
 - **Cosaslearning/happy_new_year_2026**：玻璃拟态 + 打字机 + 彩纸的轻量新年贺卡模板。我们保留其「逐段出现、用户点击爆发」的节奏感，但重写为 GSAP 时间轴驱动的逐段信笺与手动翻页，避免一屏硬砸。
 - 参考项目仅用于交互模式与视觉语言研究；**本项目的五阶段流程、配置结构、样式、转场、文案与布局均为围绕本主题的原创组装**，未原样照搬任何模板。
@@ -220,6 +220,7 @@ palette: ['#ffb3d3', '#ffd7e6', '#ffe3bd', '#f6c97a', '#fff4e8', '#e3c4ff'],
 - [x] 点击「再拆一次」回到门禁，输入框重新可用，暗号已清空
 - [x] 桌面 1440×900 五阶段可正常完成
 - [x] 移动端 390×844 无横向滚动（阶段 5 的装饰光晕被舞台 `overflow-x:hidden` 裁切，不影响交互）
+- [x] 线上 GitHub Pages 冒烟测试：页面、字体、三处 SVG 液态玻璃滤镜与阶段 2/3/4/5 均正常，控制台零错误
 
 ---
 
