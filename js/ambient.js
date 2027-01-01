@@ -9,25 +9,32 @@ export function initAmbient({ quality, ticker } = {}) {
   const canvas = document.getElementById('ambient-canvas');
   const auroraCanvas = document.getElementById('ambient-aurora');
   if (!canvas || !auroraCanvas) return null;
+  // 低端 X5 只保留 CSS 极光：不创建上下文、不启动任何 Canvas 粒子。
+  if (quality?.x5Lite) return null;
   const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
   const actx = auroraCanvas.getContext('2d', { alpha: true, desynchronized: true });
   if (!ctx || !actx) return null;
 
   const reduced = Boolean(quality?.reduced);
   const tier = quality?.tier || 'mobile';
-  // 粒子图层：桌面 20fps / 手机 20fps / 低端 18fps（UI 与转场仍由 GSAP 60fps 驱动）
-  // 低频极光图层：桌面 10fps / 手机 8fps / 低端 6fps（光斑移动极慢，视觉上仍连续）
-  let targetFps = tier === 'low' ? 14 : 16;
+  const isX5 = Boolean(quality?.isX5);
+  // 所有 Canvas 逐像素工作都由 2D 上下文完成，DPR 明确封顶为 1。
+  const dpr = 1;
+  // 粒子图层：桌面/手机 16fps；X5 10fps；低端 14fps。
+  let targetFps = isX5 ? 10 : tier === 'low' ? 14 : 16;
   let interval = 1000 / targetFps;
-  let auroraFps = tier === 'desktop' ? 8 : tier === 'mobile' ? 6 : 4;
+  let auroraFps = isX5 ? 4 : tier === 'desktop' ? 8 : tier === 'mobile' ? 6 : 4;
   let auroraInterval = 1000 / auroraFps;
 
-  const counts =
-    tier === 'desktop'
-      ? { glows: 4, stars: 28, dust: 16, petals: 6, notes: 5, orbs: 3 }
+  // 总粒子数封顶：桌面 50 / 手机 23 / X5 14 / 低端 7，全部 ≤60。
+  // 低端 X5 在入口处已直接返回，不创建 Canvas。
+  const counts = isX5
+    ? { glows: 2, stars: 6, dust: 3, petals: 1, notes: 1, orbs: 1 }
+    : tier === 'desktop'
+      ? { glows: 3, stars: 24, dust: 12, petals: 4, notes: 4, orbs: 3 }
       : tier === 'mobile'
-        ? { glows: 3, stars: 14, dust: 9, petals: 3, notes: 3, orbs: 2 }
-        : { glows: 2, stars: 8, dust: 5, petals: 2, notes: 2, orbs: 1 };
+        ? { glows: 2, stars: 10, dust: 6, petals: 2, notes: 2, orbs: 1 }
+        : { glows: 1, stars: 4, dust: 2, petals: 0, notes: 0, orbs: 0 };
 
   const palette = {
     rose: [255, 111, 170],
@@ -311,7 +318,7 @@ export function initAmbient({ quality, ticker } = {}) {
   function resize() {
     width = Math.max(1, window.innerWidth || 1);
     height = Math.max(1, window.innerHeight || 1);
-    const base = tier === 'desktop' ? 0.55 : tier === 'mobile' ? 0.7 : 0.45;
+    const base = (tier === 'desktop' ? 0.55 : tier === 'mobile' ? 0.7 : 0.45) * dpr;
     const maxPixels = tier === 'desktop' ? 420000 : tier === 'mobile' ? 260000 : 160000;
     scale = Math.min(base, Math.sqrt(maxPixels / Math.max(1, width * height)));
     canvas.width = Math.max(1, Math.round(width * scale));
@@ -549,7 +556,21 @@ export function initAmbient({ quality, ticker } = {}) {
       document.removeEventListener('visibilitychange', onVisibility);
     },
     get state() {
-      return { tier, targetFps, auroraFps, scale, width, height, attached, pointerX, pointerY };
+      return {
+        tier,
+        targetFps,
+        auroraFps,
+        dpr,
+        particleCount: counts.glows + counts.stars + counts.dust + counts.petals + counts.notes + counts.orbs,
+        counts,
+        mask: { ...mask },
+        scale,
+        width,
+        height,
+        attached,
+        pointerX,
+        pointerY,
+      };
     },
     setMask(next) {
       Object.assign(mask, next);

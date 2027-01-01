@@ -1,11 +1,10 @@
 /**
- * 阶段 4 · 粉金烟花 / 漂浮音符 / 星屑爆裂
+ * 阶段 4 · 轻量烟花 / 漂浮音符 / 星屑爆裂
  *
- * 主烟花：tsParticles 4.6.0 + @tsparticles/preset-fireworks
- *   - 点击时在星幕底部添加一个短寿命 emitter（名称唯一）
- *   - 每次点击可叠加，emitter 到达寿命后自然停止
- *   - 约 6.8 秒后隐藏画布并暂停引擎，5–8 秒内自动收敛
- * 音符 / 星屑：GSAP 3.15 驱动少量 DOM 节点，移动端限制数量
+ * - 全程只用 Canvas 2D，不使用 WebGL、three.js、tsParticles 或 Howler
+ * - 引擎在进入阶段 4（用户已交互）后才初始化，首屏不加载任何烟花脚本
+ * - 粒子总数硬上限 ≤60；DPR 固定 1；点击才发射，6.8 秒后自动收敛
+ * - 音符 / 星屑：GSAP 驱动少量 DOM 节点
  */
 export function createFireworks({ config, quality, handlers = {} }) {
   const gsap = window.gsap;
@@ -19,168 +18,152 @@ export function createFireworks({ config, quality, handlers = {} }) {
   const maxLayers = config.maxLayers[tier] ?? config.maxLayers.mobile;
   const noteCount = config.notesPerClick[tier] ?? config.notesPerClick.mobile;
   const sparkCount = config.sparksPerClick[tier] ?? config.sparksPerClick.mobile;
-  const tierValue = (value) => (value && typeof value === 'object' ? value[tier] ?? value.mobile : value);
-  const emitterDuration = tierValue(config.emitterDuration);
-  const emitterDelay = tierValue(config.emitterDelay);
-  const fireworksFpsLimit = tier === 'desktop' ? 30 : tier === 'mobile' ? 24 : 20;
   const palette = config.palette;
   const noteGlyphs = ['♪', '♫', '♩', '♬', '♪', '♫', '♩', '♬'];
+  const particleLimit = Math.max(8, Math.min(60, Number(quality?.maxParticles) || 36));
 
-  let container = null;
-  let loadPromise = null;
-  let enginePromise = null;
+  let engine = null;
   let stopTimer = null;
   let fadeStopTimer = null;
-  let emitterSeq = 0;
-  let activeEmitters = [];
   let activeLayers = [];
-  let failed = false;
-
-  // tsParticles + fireworks preset 只在阶段 4 首次进入时加载
-  const ensureEngine = () => {
-    if (window.tsParticles && typeof window.loadFireworksPreset === 'function') return Promise.resolve(true);
-    if (!enginePromise) {
-      enginePromise = new Promise((resolve) => {
-        const script = document.createElement('script');
-        script.src = './vendor/tsparticles/tsparticles.preset.fireworks.bundle.min.js';
-        script.async = true;
-        script.onload = () => {
-          if (!window.tsParticles || typeof window.loadFireworksPreset !== 'function') enginePromise = null;
-          resolve(Boolean(window.tsParticles && typeof window.loadFireworksPreset === 'function'));
-        };
-        script.onerror = () => {
-          enginePromise = null;
-          resolve(false);
-        };
-        document.head.appendChild(script);
-      });
-    }
-    return enginePromise;
-  };
 
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const rand = (min, max) => min + Math.random() * (max - min);
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-  const sparkOptions = palette.map((color) => ({
-    paint: {
-      fill: { enable: true, color: { value: color } },
-      stroke: { width: 0 },
-    },
-    number: { value: 0 },
-    opacity: {
-      value: { min: 0.18, max: 1 },
-      animation: { enable: true, speed: 0.8, sync: false, startValue: 'max', destroy: 'min' },
-    },
-    shape: { type: 'circle' },
-    effect: {
-      type: 'trail',
-      options: {
-        trail: { length: { min: 4, max: 10 }, minWidth: 0.7, maxWidth: 1.3 },
-      },
-    },
-    size: {
-      value: { min: 0.8, max: 2.3 },
-      animation: { enable: true, speed: 4.8, count: 1, sync: false, startValue: 'min', destroy: 'none' },
-    },
-    life: { count: 1, duration: { value: { min: 1.15, max: 2.35 } } },
-    move: {
-      decay: { min: 0.07, max: 0.1 },
-      enable: true,
-      gravity: { enable: true, inverse: false, acceleration: 4.2 },
-      speed: { min: 4, max: 16 },
-      direction: 'none',
-      outModes: { default: 'destroy' },
-    },
-  }));
+  /* ─────────────────────────── Canvas 2D 引擎 ─────────────────────────── */
 
-  const options = {
-    preset: 'fireworks',
-    fullScreen: { enable: false },
-    background: { color: 'transparent' },
-    fpsLimit: fireworksFpsLimit,
-    // 烟花画布固定 1x，避免高 DPR 设备上粒子渲染像素暴涨
-    detectRetina: false,
-    emitters: [],
-    sounds: { enable: false },
-    particles: {
-      effect: {
-        type: 'trail',
-        options: { trail: { length: { min: 4, max: 9 }, minWidth: 0.8, maxWidth: 1.2 } },
-      },
-      paint: {
-        stroke: { color: { value: '#fff3e6' }, width: 1 },
-        fill: { enable: false },
-      },
-      destroy: {
-        split: { particles: sparkOptions },
-      },
-    },
-  };
+  function createCanvas2DEngine() {
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return null;
+    const particles = [];
+    let width = 1;
+    let height = 1;
+    let frameId = 0;
+    let lastFrame = 0;
+    let running = false;
 
-  function ensure() {
-    if (container) return Promise.resolve(container);
-    if (loadPromise) return loadPromise;
-    if (failed) return Promise.reject(new Error('fireworks previously failed'));
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const nextWidth = Math.max(1, Math.round(rect.width || canvas.clientWidth || window.innerWidth));
+      const nextHeight = Math.max(1, Math.round(rect.height || canvas.clientHeight || window.innerHeight));
+      if (nextWidth === width && nextHeight === height) return;
+      width = nextWidth;
+      height = nextHeight;
+      // DPR 固定 1，X5 / 低端设备不处理高倍屏像素。
+      canvas.width = width;
+      canvas.height = height;
+    }
 
-    loadPromise = (async () => {
-      const engineReady = await ensureEngine();
-      if (!engineReady) throw new Error('tsParticles bundle failed to load');
-      const tp = window.tsParticles;
-      if (!tp || typeof tp.load !== 'function') throw new Error('tsParticles engine missing');
-      if (typeof window.loadFireworksPreset !== 'function') throw new Error('fireworks preset missing');
-      await window.loadFireworksPreset(tp);
-      const instance = await tp.load({
-        id: 'fireworks-canvas',
-        element: canvas,
-        options,
-      });
-      if (!instance) throw new Error('fireworks container was not created');
+    function clear() {
+      ctx.clearRect(0, 0, width, height);
+    }
 
-      // 预设本身带自动发射器；这里移除它们，改为仅在点击时 addEmitter。
-      try {
-        if (typeof instance.getEmitter === 'function' && typeof instance.removeEmitter === 'function') {
-          for (let i = 0; i < 16; i += 1) {
-            const existing = instance.getEmitter(i);
-            if (!existing) break;
-            instance.removeEmitter(i);
-          }
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016);
+      lastFrame = now;
+      clear();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = particles.length - 1; i >= 0; i -= 1) {
+        const p = particles[i];
+        p.life += dt;
+        if (p.life >= p.ttl) {
+          particles.splice(i, 1);
+          continue;
         }
-      } catch {
-        /* 自动发射器清理失败不阻断点击发射 */
+        p.px = p.x;
+        p.py = p.y;
+        p.vy += 105 * dt;
+        p.vx *= 1 - 0.72 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const fade = Math.max(0, 1 - p.life / p.ttl);
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(0.8, p.size * (0.45 + fade * 0.6));
+        ctx.beginPath();
+        ctx.moveTo(p.px, p.py);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.globalAlpha = Math.min(1, fade * 1.15);
+        ctx.fillStyle = '#fff7ef';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.6, p.size * 0.42), 0, Math.PI * 2);
+        ctx.fill();
       }
-
-      try {
-        instance.pause();
-      } catch {
-        /* noop */
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      if (particles.length) {
+        frameId = window.requestAnimationFrame(frame);
+      } else {
+        running = false;
+        frameId = 0;
+        clear();
       }
-      container = instance;
-      return container;
-    })().catch((error) => {
-      loadPromise = null;
-      failed = true;
-      throw error;
-    });
+    }
 
-    return loadPromise;
+    function burst(x, y) {
+      resize();
+      const perBurst = quality?.isX5 ? (quality.x5Lite ? 12 : 20) : tier === 'desktop' ? 28 : 22;
+      const count = Math.min(particleLimit, perBurst);
+      for (let i = 0; i < count; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = rand(65, 220);
+        particles.push({
+          x,
+          y,
+          px: x,
+          py: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - rand(10, 50),
+          life: 0,
+          ttl: rand(0.7, 1.5),
+          size: rand(1.1, 2.4),
+          color: pick(palette),
+        });
+      }
+      while (particles.length > particleLimit) particles.shift();
+      if (!running) {
+        running = true;
+        lastFrame = performance.now();
+        clear();
+        frameId = window.requestAnimationFrame(frame);
+      }
+    }
+
+    function stop() {
+      running = false;
+      if (frameId) window.cancelAnimationFrame(frameId);
+      frameId = 0;
+      particles.length = 0;
+      clear();
+    }
+
+    return {
+      burst,
+      stop,
+      resize,
+      get state() {
+        return { engine: 'canvas2d', dpr: 1, count: particles.length, limit: particleLimit, running };
+      },
+    };
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (!container) return;
-    try {
-      if (document.hidden) container.pause();
-      else if (stage?.classList.contains('is-lit')) container.play();
-    } catch {
-      /* noop */
-    }
-  });
+  function ensureEngine() {
+    if (engine) return engine;
+    engine = createCanvas2DEngine();
+    if (engine) window.addEventListener('resize', engine.resize, { passive: true });
+    return engine;
+  }
 
   function warmup() {
-    return ensure()
-      .then(() => true)
-      .catch(() => false);
+    ensureEngine();
+    return Promise.resolve(Boolean(engine));
   }
+
+  /* ─────────────────────────── DOM 音符 / 星屑 ─────────────────────────── */
 
   function removeLayer(layer) {
     if (!layer) return;
@@ -225,7 +208,8 @@ export function createFireworks({ config, quality, handlers = {} }) {
       rotation: rand(-25, 25),
     });
 
-    gsap.timeline({ onComplete: () => el.remove() })
+    gsap
+      .timeline({ onComplete: () => el.remove() })
       .to(el, { opacity: 1, scale: 1, duration: 0.42, ease: 'power2.out' }, 0)
       .to(el, { x: midX, y: midY, rotation: rotation * 0.5, duration: 2.1, ease: 'power2.out' }, 0)
       .to(el, { x: endX, y: endY, rotation, duration: 2.5, ease: 'sine.inOut' }, 1.7)
@@ -256,7 +240,8 @@ export function createFireworks({ config, quality, handlers = {} }) {
       rotation: 0,
     });
 
-    gsap.timeline({ onComplete: () => el.remove() })
+    gsap
+      .timeline({ onComplete: () => el.remove() })
       .to(el, { opacity: 1, scale: 1, duration: 0.14, ease: 'power2.out' }, 0)
       .to(el, { x: endX, y: endY, rotation: rand(90, 280), duration: rand(0.95, 1.4), ease: 'expo.out' }, 0)
       .to(el, { opacity: 0, scale: 0.2, duration: 0.85, ease: 'power1.in' }, 0.72)
@@ -271,7 +256,6 @@ export function createFireworks({ config, quality, handlers = {} }) {
     activeLayers.push(group);
     for (let i = 0; i < noteCount; i += 1) spawnNote(x, y, group);
     for (let i = 0; i < sparkCount; i += 1) spawnSpark(x, y, group, i);
-    // 4.9 秒后这一层 DOM 已自然清理，释放计数
     window.setTimeout(() => {
       const index = activeLayers.indexOf(group);
       if (index >= 0) activeLayers.splice(index, 1);
@@ -289,12 +273,7 @@ export function createFireworks({ config, quality, handlers = {} }) {
     stopTimer = window.setTimeout(() => {
       stage.classList.remove('is-lit');
       fadeStopTimer = window.setTimeout(() => {
-        if (!container) return;
-        try {
-          container.pause();
-        } catch {
-          /* noop */
-        }
+        if (engine) engine.stop();
       }, 950);
     }, config.durationMs);
   }
@@ -315,33 +294,13 @@ export function createFireworks({ config, quality, handlers = {} }) {
     spawnBurst(x, y);
     armAutoStop();
 
-    try {
-      const instance = await ensure();
-      instance.play();
-      const percent = clamp((x / Math.max(rect.width, 1)) * 100, 12, 88);
-      const name = `burst-${Date.now()}-${++emitterSeq}`;
-      const emitter = await instance.addEmitter?.({
-        autoPlay: true,
-        name,
-        direction: 'top',
-        life: { count: 1, duration: emitterDuration, wait: false },
-        rate: { delay: emitterDelay, quantity: 1 },
-        size: { width: tier === 'desktop' ? 78 : 64, height: 0, mode: 'percent' },
-        position: { x: percent, y: 100 },
-        startCount: 0,
-      });
-      if (emitter) {
-        activeEmitters = activeEmitters.filter((item) => instance.getEmitter?.(item));
-        activeEmitters.push(name);
-        while (activeEmitters.length > maxLayers) {
-          const oldest = activeEmitters.shift();
-          instance.removeEmitter?.(oldest);
-        }
-      }
-    } catch (error) {
+    const instance = ensureEngine();
+    if (!instance) {
+      const error = new Error('canvas2d unavailable');
       handlers.onError?.(error);
       throw error;
     }
+    instance.burst(x, y);
   }
 
   function reset() {
@@ -356,22 +315,16 @@ export function createFireworks({ config, quality, handlers = {} }) {
     activeLayers = [];
     if (notesLayer) notesLayer.innerHTML = '';
     if (sparkLayer) sparkLayer.innerHTML = '';
-    if (container) {
-      activeEmitters.forEach((name) => {
-        try {
-          container.removeEmitter?.(name);
-        } catch {
-          /* noop */
-        }
-      });
-      activeEmitters = [];
-      try {
-        container.pause();
-      } catch {
-        /* noop */
-      }
-    }
+    if (engine) engine.stop();
   }
 
-  return { warmup, trigger, reset, getContainer: () => container };
+  return {
+    warmup,
+    trigger,
+    reset,
+    getStats: () => ({
+      mode: 'canvas2d',
+      ...(engine ? engine.state : { engine: 'canvas2d', dpr: 1, count: 0, limit: particleLimit, running: false }),
+    }),
+  };
 }

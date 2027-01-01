@@ -3,16 +3,9 @@ import { initAmbient } from './ambient.js';
 import { createMusicPlayer } from './audio.js';
 import { createFireworks } from './fireworks.js';
 
-// GSAP 通过 defer 加载；极端情况下若尚未就绪，再补一次动态加载。没有阻塞首屏 HTML。
-const gsap =
-  window.gsap ||
-  (await new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = './vendor/gsap/gsap.min.js';
-    script.onload = () => resolve(window.gsap || null);
-    script.onerror = () => resolve(null);
-    document.head.appendChild(script);
-  }));
+// GSAP 由入口启动器在导入本模块之前等待就绪；这里不再使用顶层 await，
+// 避免旧版 X5 内核因不支持 top-level await 直接导致整页脚本失效。
+const gsap = window.gsap;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -33,33 +26,51 @@ function detectQuality() {
   const reduced = reducedQuery.matches;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const small = window.innerWidth < 700;
-  const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  const cores = Number(navigator.hardwareConcurrency) || 4;
-  const memory = Number(navigator.deviceMemory) || 4;
-  const lowPower = reduced || cores <= 2 || memory <= 2 || (uaMobile && cores <= 3);
+  const ua = navigator.userAgent || '';
+  const env = window.__DEVICE_ENV__ || {};
+  const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const isWeChat = typeof env.wechat === 'boolean' ? env.wechat : /MicroMessenger/i.test(ua);
+  const isAndroid = typeof env.android === 'boolean' ? env.android : /Android/i.test(ua);
+  const isX5 = typeof env.x5 === 'boolean' ? env.x5 : isWeChat && (isAndroid || /X5|TBS/i.test(ua));
+  const cores = Number(env.cores) || Number(navigator.hardwareConcurrency) || 4;
+  const memory = Number(env.memory) || Number(navigator.deviceMemory) || 4;
+  const x5Lite =
+    isX5 &&
+    (reduced ||
+      (typeof env.x5Lite === 'boolean' ? env.x5Lite : false) ||
+      cores <= 4 ||
+      memory <= 4);
+  const lowPower = reduced || x5Lite || cores <= 2 || memory <= 2 || (uaMobile && cores <= 3);
   const tier = lowPower ? 'low' : uaMobile || coarse || small ? 'mobile' : 'desktop';
 
   return {
     tier,
     reduced,
     lowPower,
-    // 实测：SVG backdrop-filter 叠在持续动态背景上时桌面仅约 4fps。
-    // 为满足 58–60fps，默认关闭真实 SVG 折射，改用无滤镜玻璃 + 动态 sheen；
-    // 如未来有纯 GPU 合成方案，可把这里改为 tier === 'desktop' && !reduced 做实验。
-    useSvgGlass: false,
-    fpsLimit: tier === 'low' ? 36 : tier === 'mobile' ? 45 : 60,
-    detectRetina: tier === 'desktop',
+    isWeChat,
+    isAndroid,
+    isX5,
+    x5Lite,
+    cores,
+    memory,
+    dprCap: 1,
+    /** 背景与烟花都使用 Canvas 2D；任何设备都不加载 tsParticles。 */
+    maxParticles: tier === 'desktop' ? 56 : isX5 ? (x5Lite ? 20 : 32) : 30,
   };
 }
 
 const quality = detectQuality();
-if (quality.lowPower) document.body.classList.add('is-low-power');
+document.body.classList.toggle('is-low-power', quality.lowPower);
+document.body.classList.toggle('is-wechat', quality.isWeChat);
+document.body.classList.toggle('is-x5', quality.isX5);
+document.body.classList.toggle('is-x5-lite', quality.x5Lite);
+document.documentElement.classList.toggle('is-x5-lite', quality.x5Lite);
 
 const ambientRates = {
-  sprite: quality.tier === 'low' ? 14 : 16,
-  aurora: quality.tier === 'desktop' ? 8 : quality.tier === 'mobile' ? 6 : 4,
-  calmSprite: quality.tier === 'low' ? 6 : 8,
-  calmAurora: quality.tier === 'low' ? 3 : 4,
+  sprite: quality.x5Lite ? 0 : quality.isX5 ? 10 : quality.tier === 'low' ? 14 : 16,
+  aurora: quality.isX5 ? 4 : quality.tier === 'desktop' ? 8 : quality.tier === 'mobile' ? 6 : 4,
+  calmSprite: quality.x5Lite ? 0 : quality.isX5 ? 6 : quality.tier === 'low' ? 6 : 8,
+  calmAurora: quality.isX5 ? 3 : quality.tier === 'low' ? 3 : 4,
 };
 
 function quietAmbient() {
@@ -72,6 +83,23 @@ function resumeAmbient() {
   if (!ambient) return;
   ambient.setTargetFps(ambientRates.sprite);
   ambient.setAuroraFps(ambientRates.aurora);
+}
+
+function applyAmbientMask() {
+  if (!ambient) return;
+  const show = !ambientSpritesHidden;
+  ambient.setMask({
+    stars: show,
+    dust: show,
+    orbs: show,
+    petals: show,
+    notes: show,
+  });
+}
+
+function setAmbientSpritesHidden(hidden) {
+  ambientSpritesHidden = Boolean(hidden);
+  applyAmbientMask();
 }
 
 const state = {
@@ -87,6 +115,7 @@ const state = {
 };
 
 let ambientCalmTimer = null;
+let ambientSpritesHidden = false;
 
 /* ───────────────────────────── 配置渲染 ───────────────────────────── */
 
@@ -226,11 +255,6 @@ function updateMusicUI(info) {
     statusEl.classList.toggle('is-playing', playing);
   }
 
-  const loopBtn = $('#music-loop');
-  if (loopBtn) {
-    loopBtn.classList.toggle('is-on', info.loop);
-    loopBtn.setAttribute('aria-pressed', String(info.loop));
-  }
 }
 
 function pulseMissingMusic() {
@@ -247,7 +271,6 @@ function pulseMissingMusic() {
 function bindMusic(music) {
   $('#music-toggle')?.addEventListener('click', () => music.toggle());
   $('#music-mini')?.addEventListener('click', () => music.toggle());
-  $('#music-loop')?.addEventListener('click', () => music.toggleLoop());
 }
 
 /* ───────────────────────────── 阶段 1 · 门禁 ───────────────────────────── */
@@ -319,6 +342,22 @@ function bindGate() {
   const form = $('#gate-form');
   const input = $('#passcode');
   if (!form || !input) return;
+  const field = $('#code-field');
+
+  if (field) {
+    const focusInput = () => {
+      if (state.gateLocked) return;
+      try {
+        input.focus({ preventScroll: true });
+      } catch {
+        input.focus();
+      }
+      updateCodeCells();
+    };
+    // 触摸按下即聚焦，避免被 Canvas / 转场动画的 click 合成延迟拖住。
+    field.addEventListener('pointerdown', focusInput, { passive: true });
+    if (!('PointerEvent' in window)) field.addEventListener('touchstart', focusInput, { passive: true });
+  }
 
   input.addEventListener('input', () => {
     updateCodeCells();
@@ -350,6 +389,11 @@ function bindGate() {
 
 function unlockGate() {
   if (state.unlocked || state.transitioning) return;
+
+  // 必须在 submit 的用户手势调用栈内同步触发原生 audio.play()：
+  // 微信 X5 / iOS 的自动播放限制只放行用户手势中的播放请求。
+  music.autoPlay();
+  if (quality.isWeChat) window.setTimeout(startAmbientWhenIdle, 120);
 
   state.unlocked = true;
   state.gateLocked = true;
@@ -465,8 +509,7 @@ function playUnseal(onAdvance) {
         gsap.set(fx, { clearProps: 'opacity' });
       },
     })
-    // 只动外层容器：不要直接 tween 挂载 liquid-glass 的卡片，
-    // 否则库会因 style 变化持续重建折射图，低端/桌面大尺寸下会阻塞主线程。
+    // 只动外层容器，避免直接 tween 大段玻璃卡片触发整层重绘。
     .to('.stage__inner--gate', { opacity: 0, y: -24, duration: 0.6, ease: 'power2.in' }, 0.05)
     .fromTo('.unseal-fx__flash', { opacity: 0 }, { opacity: 0.95, duration: 0.16, ease: 'power2.in' }, 0.26)
     .to('.unseal-fx__flash', { opacity: 0, duration: 0.7, ease: 'power2.out' }, 0.43)
@@ -535,17 +578,14 @@ function animateFinaleIn() {
 
 function onStageEnter(stage) {
   if (stage === 1) {
-    scheduleLiquidGlass('#gate-card');
     animateGateIn();
     return;
   }
   if (stage === 2) {
-    scheduleLiquidGlass('#music-card');
     animateMemoryIn();
     return;
   }
   if (stage === 3) {
-    scheduleLiquidGlass('#letter-frame');
     startLetter();
     return;
   }
@@ -573,6 +613,7 @@ function goToStage(target) {
     // 离开彩蛋舞台时回收烟花画布与氛围降频计时器，阶段 5 恢复完整氛围帧率
     if (state.stage === 4 && target !== 4) {
       fireworks.reset();
+      setAmbientSpritesHidden(false);
       if (ambient) {
         window.clearTimeout(ambientCalmTimer);
         resumeAmbient();
@@ -584,6 +625,7 @@ function goToStage(target) {
     }
     next.classList.add('is-active');
     next.scrollTop = 0;
+    if (target === 4) setAmbientSpritesHidden(true);
     state.stage = target;
     updateHUD(target);
     onStageEnter(target);
@@ -852,8 +894,10 @@ function replay() {
     window.clearTimeout(ambientCalmTimer);
     resumeAmbient();
   }
-  music.reset();
+  // 重播不打断音乐；仅用户手动暂停才停。播放失败/被系统暂停时这里会重新拉起来。
+  music.autoPlay();
   fireworks.reset();
+  setAmbientSpritesHidden(false);
   resetLetter();
   resetGate();
   state.unlocked = false;
@@ -861,40 +905,9 @@ function replay() {
   goToStage(1);
 }
 
-/* ───────────────────────────── 液态玻璃：桌面端按需加载 ───────────────────────────── */
-
-let liquidGlassPromise = null;
-const glassPieces = new Map();
-const glassRequested = new Set();
-
-function scheduleLiquidGlass(selector) {
-  if (!quality.useSvgGlass || glassRequested.has(selector)) return;
-  glassRequested.add(selector);
-  window.setTimeout(() => {
-    applyLiquidGlass(selector).catch(() => glassRequested.delete(selector));
-  }, 120);
-}
-
-async function applyLiquidGlass(selector) {
-  if (!quality.useSvgGlass) return;
-  const element = $(selector);
-  if (!element || glassPieces.has(element)) return;
-  if (!liquidGlassPromise) {
-    liquidGlassPromise = import('../vendor/liquid-glass-svg/index.js');
-  }
-  const module = await liquidGlassPromise;
-  if (!element.isConnected || glassPieces.has(element)) return;
-  try {
-    const options = JSON.parse(element.getAttribute('data-liquid-glass') || '{}');
-    glassPieces.set(element, module.liquidGlass(element, options));
-  } catch {
-    glassRequested.delete(selector);
-  }
-}
-
 /* ───────────────────────────── 全屏 / 沉浸模式 ───────────────────────────── */
 
-let fsMode = null; // 'native' | 'fallback' | null
+let fsMode = null; // 'native' | 'web' | 'fallback' | null
 let fsHintTimer = null;
 
 function isNativeFullscreen() {
@@ -916,23 +929,39 @@ function updateFullscreenUI() {
   const button = $('#fullscreen-toggle');
   if (!button) return;
   const active = fsMode !== null;
+  const isWeb = fsMode === 'web';
   button.classList.toggle('is-active', active);
   button.setAttribute('aria-pressed', String(active));
   button.setAttribute(
     'aria-label',
-    active
-      ? '退出全屏沉浸模式（快捷键 F，或双击左上角印记）'
-      : '进入全屏沉浸模式（快捷键 F，或双击左上角印记）'
+    isWeb
+      ? active
+        ? '退出网页全屏'
+        : '进入网页全屏'
+      : active
+        ? '退出全屏沉浸模式（快捷键 F，或双击左上角印记）'
+        : '进入全屏沉浸模式（快捷键 F，或双击左上角印记）'
   );
-  button.setAttribute('title', active ? '退出全屏 / 沉浸模式（F）' : '进入全屏 / 沉浸模式（F）');
+  button.setAttribute('title', isWeb ? (active ? '退出网页全屏' : '进入网页全屏') : active ? '退出全屏 / 沉浸模式（F）' : '进入全屏 / 沉浸模式（F）');
 }
 
 function setFallbackImmersive(active, message) {
   fsMode = active ? 'fallback' : null;
+  document.documentElement.classList.remove('is-web-fullscreen');
+  document.body.classList.remove('is-web-fullscreen');
   document.body.classList.toggle('is-immersive', active);
   if (!active) document.body.classList.remove('is-native-fullscreen');
   updateFullscreenUI();
   if (active && message) showFsHint(message, 5200);
+}
+
+function setWebFullscreen(active, message) {
+  fsMode = active ? 'web' : null;
+  document.documentElement.classList.toggle('is-web-fullscreen', active);
+  document.body.classList.toggle('is-web-fullscreen', active);
+  document.body.classList.remove('is-immersive', 'is-native-fullscreen');
+  updateFullscreenUI();
+  if (message) showFsHint(message, active ? 4200 : 2200);
 }
 
 function handleFullscreenChange() {
@@ -951,9 +980,20 @@ function handleFullscreenChange() {
 }
 
 async function toggleFullscreen() {
+  if (fsMode === 'web') {
+    setWebFullscreen(false, '已退出网页全屏');
+    return;
+  }
+
   if (fsMode === 'fallback') {
     setFallbackImmersive(false);
     showFsHint('已退出沉浸模式', 2200);
+    return;
+  }
+
+  // 微信 / X5 不支持或限制原生 Fullscreen：只切换 CSS 网页全屏。
+  if (quality.isWeChat) {
+    setWebFullscreen(true, '已进入网页全屏 · 再点右上角「退出」返回');
     return;
   }
 
@@ -1014,9 +1054,13 @@ function bindFullscreen() {
     if (event.key === 'f' || event.key === 'F') {
       event.preventDefault();
       toggleFullscreen();
-    } else if (event.key === 'Escape' && fsMode === 'fallback') {
-      setFallbackImmersive(false);
-      showFsHint('已退出沉浸模式', 2200);
+    } else if (event.key === 'Escape') {
+      if (fsMode === 'fallback') {
+        setFallbackImmersive(false);
+        showFsHint('已退出沉浸模式', 2200);
+      } else if (fsMode === 'web') {
+        setWebFullscreen(false, '已退出网页全屏');
+      }
     }
   });
 
@@ -1038,6 +1082,10 @@ function showInitialFsHint() {
     /* 隐私模式下忽略 sessionStorage */
   }
   const touch = window.matchMedia('(pointer: coarse)').matches;
+  if (quality.isWeChat) {
+    showFsHint('轻触右上角「沉浸」进入网页全屏', 5200);
+    return;
+  }
   showFsHint(
     touch ? '轻触右上角「沉浸」 · 双击左上角印记也可' : '按 F 或双击左上角印记，进入全屏沉浸模式',
     5200
@@ -1051,14 +1099,17 @@ renderFinale();
 buildLetterDots();
 
 let ambient = null;
+let ambientStarted = false;
 function startAmbientWhenIdle() {
-  if (ambient) return;
+  if (ambient || ambientStarted || quality.x5Lite) return;
+  ambientStarted = true;
   ambient = initAmbient({ quality, ticker: gsap.ticker });
+  applyAmbientMask();
 }
 
 const music = createMusicPlayer(CONFIG.audio, {
   onChange: updateMusicUI,
-  onMissing: pulseMissingMusic,
+  onError: pulseMissingMusic,
 });
 
 const fireworks = createFireworks({
@@ -1082,19 +1133,13 @@ $('#replay')?.addEventListener('click', replay);
 
 updateHUD(1);
 updateCodeCells();
-scheduleLiquidGlass('#gate-card');
 animateGateIn();
-// 首屏 DOM/CSS 先绘制，再在空闲时构建离屏精灵并启动持续氛围，避免阻塞 FCP
-if ('requestIdleCallback' in window) window.requestIdleCallback(startAmbientWhenIdle, { timeout: 450 });
-else window.setTimeout(startAmbientWhenIdle, 60);
-window.setTimeout(showInitialFsHint, 1600);
-// 首屏可交互先出现；约 1.2 秒后再在空闲时预热阶段 4 的烟花引擎，
-// 避免用户进入阶段 4 时才开始解析 131KB 的 tsParticles 而造成长帧。
-if (!quality.lowPower) {
-  window.setTimeout(() => {
-    fireworks.warmup();
-  }, 1200);
+// 首屏 DOM/CSS 先绘制，再在空闲时启动轻量氛围；微信端延迟到解锁手势之后。
+if (!quality.isWeChat && !quality.x5Lite) {
+  if ('requestIdleCallback' in window) window.requestIdleCallback(startAmbientWhenIdle, { timeout: 450 });
+  else window.setTimeout(startAmbientWhenIdle, 60);
 }
+window.setTimeout(showInitialFsHint, 1600);
 
 // 调试/扩展钩子：打开控制台可查看当前状态；不影响正常流程
 window.__LETTER_350__ = {

@@ -11,7 +11,7 @@
 
 export const CONFIG = {
   meta: {
-    title: '第三百五十封信 · 给玉糕',
+    title: '新年快乐',
     author: '生姜',
     year: '2027',
     themeColor: '#140812',
@@ -34,18 +34,20 @@ export const CONFIG = {
 
   /* ───────────────────── 阶段 2 · 音乐入口 + 记忆 ───────────────────── */
   audio: {
-    /** 音频已放入 assets/shuangxing.mp3；首次点击后才加载 */
+    /** 原生 HTMLAudioElement；暗号解锁成功后自动播放 */
     src: 'assets/shuangxing.mp3',
     title: '双星',
     artist: 'BY2',
-    /** 首次进入阶段 2、还没点击播放时的提示 */
-    idleMessage: '点击播放 · BY2《双星》',
-    /** 文件缺失或加载失败时显示的降级文案 */
-    missingMessage: '音乐待放入：assets/shuangxing.mp3',
-    fadeInMs: 1600,
-    fadeOutMs: 700,
-    volume: 0.82,
+    /** 全程循环、固定音量；只有用户点暂停才停 */
+    volume: 0.7,
     loop: true,
+    retryDelayMs: 380,
+    idleMessage: '解锁后自动播放 · BY2《双星》',
+    loadingMessage: '正在准备音乐…',
+    retryMessage: '音乐加载中 · 正在重试一次…',
+    playingMessage: '正在播放 · BY2《双星》',
+    pausedMessage: '已暂停 · 点击继续播放',
+    errorMessage: '音乐暂时没播放 · 点击重试',
   },
 
   memories: [
@@ -88,7 +90,7 @@ export const CONFIG = {
     placeholder: false,
     eyebrow: 'CHAPTER 03 · 见字如面',
     title: '写给你的小作文',
-    subtitle: '给玉米蛋糕 · 写在认识的第 350 天',
+    subtitle: 'To 玉米蛋糕 · 新年快乐',
     salutation: 'To：玉米蛋糕🍰',
     pages: [
       {
@@ -131,11 +133,7 @@ export const CONFIG = {
   fireworks: {
     /** 每次点击后的星光停留时长（毫秒），5–8 秒内自动收敛 */
     durationMs: 6800,
-    /** 发射器寿命（秒）：桌面/手机/低端；减少火箭与分裂粒子数，保住 60fps */
-    emitterDuration: { desktop: 0.8, mobile: 0.7, low: 0.6 },
-    /** 相邻两发火箭的间隔（秒） */
-    emitterDelay: { desktop: 0.5, mobile: 0.55, low: 0.6 },
-    /** 同时保留的点击层级上限，手机更低 */
+    /** 同时保留的 DOM 星光层上限，手机更低 */
     maxLayers: { desktop: 2, mobile: 2, low: 1 },
     notesPerClick: { desktop: 5, mobile: 3, low: 2 },
     sparksPerClick: { desktop: 12, mobile: 8, low: 4 },

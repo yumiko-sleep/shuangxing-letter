@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#140812">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="写给玉糕与同担的第三百五十天 · 一封需要暗号才能拆开的信。">
+  <meta name="description" content="新年快乐 · To 玉米蛋糕 · 一封需要暗号才能拆开的信。">
   <meta name="robots" content="noindex,nofollow">
-  <title>第三百五十封信 · 给玉糕</title>
+  <title>新年快乐</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='30%25' r='75%25'%3E%3Cstop offset='0' stop-color='%23fff1f6'/%3E%3Cstop offset='.55' stop-color='%23ff9fc6'/%3E%3Cstop offset='1' stop-color='%237c2f5a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3Cpath d='M32 14l4.7 14.5L51 29l-12 8.7L43.7 52 32 42.8 20.3 52 25 37.7 13 29l14.3-.5z' fill='%23fff8f1'/%3E%3C/svg%3E">
 
   <!--
@@ -20,8 +20,47 @@
     ══════════════════════════════════════════════════════════════════════
   -->
 
-  <link rel="preload" href="./vendor/fonts/noto-serif-sc-400-subset.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="./vendor/fonts/noto-serif-sc-300-subset.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    (function () {
+      try {
+        var ua = navigator.userAgent || '';
+        var wechat = /MicroMessenger/i.test(ua);
+        var android = /Android/i.test(ua);
+        var x5 = wechat && (android || /X5|TBS/i.test(ua));
+        var cores = Number(navigator.hardwareConcurrency) || 4;
+        var memory = Number(navigator.deviceMemory) || 4;
+        var reduced = false;
+        try {
+          reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        } catch (error) {
+          reduced = false;
+        }
+        var lite = x5 && (reduced || cores <= 4 || memory <= 4);
+        var root = document.documentElement;
+        if (wechat) root.classList.add('is-wechat');
+        if (x5) root.classList.add('is-x5');
+        if (lite) root.classList.add('is-x5-lite');
+        window.__DEVICE_ENV__ = {
+          wechat: wechat,
+          x5: x5,
+          x5Lite: lite,
+          android: android,
+          cores: cores,
+          memory: memory,
+          reduced: reduced,
+        };
+      } catch (error) {
+        window.__DEVICE_ENV__ = {};
+      }
+    })();
+  </script>
+
+  <link rel="preload" href="./vendor/gsap/gsap.min.js" as="script">
+  <link rel="modulepreload" href="./js/app.js">
+  <link rel="modulepreload" href="./js/config.js">
+  <link rel="modulepreload" href="./js/ambient.js">
+  <link rel="modulepreload" href="./js/audio.js">
+  <link rel="modulepreload" href="./js/fireworks.js">
   <!-- INLINE_CSS_START -->
   <!-- 内联自 css/fonts.css + css/style.css（由 scripts/build.mjs 生成） -->
   <style>
@@ -72,7 +111,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   第三百五十封信 · 给双星
+   新年快乐 · 给双星
    粉晶液态玻璃 + 晨雾极光 · 移动端竖屏优先
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -146,6 +185,7 @@ button,
 input {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
 }
 
 button {
@@ -233,6 +273,43 @@ input:focus-visible {
     radial-gradient(80% 68% at 14% 92%, rgba(58, 24, 70, 0.62) 0%, rgba(22, 8, 26, 0) 68%),
     radial-gradient(60% 50% at 88% 78%, rgba(117, 48, 44, 0.35) 0%, rgba(22, 9, 20, 0) 70%),
     linear-gradient(168deg, #1c0a1b 0%, #120713 46%, #08040a 100%);
+}
+
+/* 微信内置浏览器不首屏启动 Canvas 时，也有纯 CSS 的低成本极光流动。 */
+html.is-wechat .ambient__base::before,
+html.is-wechat .ambient__base::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+html.is-wechat .ambient__base::before {
+  left: -18%;
+  top: -18%;
+  width: 92%;
+  height: 72%;
+  background: radial-gradient(ellipse at center, rgba(255, 111, 170, 0.34) 0%, rgba(255, 111, 170, 0.12) 38%, rgba(255, 111, 170, 0) 72%);
+  animation: x5-aurora-rose 28s ease-in-out infinite alternate;
+}
+
+html.is-wechat .ambient__base::after {
+  right: -22%;
+  bottom: -12%;
+  width: 86%;
+  height: 68%;
+  background: radial-gradient(ellipse at center, rgba(173, 126, 255, 0.28) 0%, rgba(247, 214, 162, 0.1) 42%, rgba(173, 126, 255, 0) 74%);
+  animation: x5-aurora-lilac 34s ease-in-out infinite alternate;
+}
+
+@keyframes x5-aurora-rose {
+  from { transform: translate3d(-2%, -2%, 0) scale(0.98); }
+  to { transform: translate3d(4%, 3%, 0) scale(1.08); }
+}
+
+@keyframes x5-aurora-lilac {
+  from { transform: translate3d(3%, 2%, 0) scale(1.04); }
+  to { transform: translate3d(-3%, -2%, 0) scale(0.97); }
 }
 
 .ambient__canvas {
@@ -982,7 +1059,7 @@ input:focus-visible {
   z-index: 2;
 }
 
-/* 玻璃高光扫过：只动 transform，不触碰 liquid-glass-svg 元素的 style */
+/* 玻璃高光扫过：只动 transform，避免触发大卡片整层重绘 */
 .glass-sheen {
   position: absolute;
   inset: 0;
@@ -1735,6 +1812,11 @@ input:focus-visible {
   border-color: rgba(247, 214, 162, 0.48);
   background: rgba(247, 214, 162, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 18px rgba(247, 214, 162, 0.1);
+}
+
+.music-loop-tag {
+  pointer-events: none;
+  cursor: default;
 }
 
 .music-card__note {
@@ -2626,20 +2708,23 @@ input:focus-visible {
 
 /* 全屏 / 沉浸模式：压缩 HUD 与舞台边距、隐藏滚动条 */
 body.is-native-fullscreen .stage,
-body.is-immersive .stage {
+body.is-immersive .stage,
+body.is-web-fullscreen .stage {
   padding: calc(62px + var(--safe-top)) clamp(10px, 2.4vw, 22px) calc(18px + var(--safe-bottom));
   scrollbar-width: none;
 }
 
 body.is-native-fullscreen .stage::-webkit-scrollbar,
-body.is-immersive .stage::-webkit-scrollbar {
+body.is-immersive .stage::-webkit-scrollbar,
+body.is-web-fullscreen .stage::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
 }
 
 body.is-native-fullscreen .hud,
-body.is-immersive .hud {
+body.is-immersive .hud,
+body.is-web-fullscreen .hud {
   padding: calc(8px + var(--safe-top)) clamp(12px, 3vw, 30px) 8px;
   background: linear-gradient(180deg, rgba(9, 4, 11, 0.42), rgba(9, 4, 11, 0));
 }
@@ -2647,17 +2732,76 @@ body.is-immersive .hud {
 body.is-native-fullscreen .hud__wordmark,
 body.is-native-fullscreen .hud__steps,
 body.is-immersive .hud__wordmark,
-body.is-immersive .hud__steps {
+body.is-immersive .hud__steps,
+body.is-web-fullscreen .hud__wordmark,
+body.is-web-fullscreen .hud__steps {
   display: none;
 }
 
 body.is-native-fullscreen .hud__brand,
-body.is-immersive .hud__brand {
+body.is-immersive .hud__brand,
+body.is-web-fullscreen .hud__brand {
   gap: 0;
 }
 
 body.is-native-fullscreen .gate__whisper,
-body.is-immersive .gate__whisper {
+body.is-immersive .gate__whisper,
+body.is-web-fullscreen .gate__whisper {
+  display: none;
+}
+
+/* 微信 X5：CSS 网页全屏（不调用 Fullscreen API） */
+html.is-web-fullscreen,
+html.is-web-fullscreen body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.is-web-fullscreen #app {
+  position: fixed;
+  inset: 0;
+}
+
+body.is-web-fullscreen .stage {
+  padding: calc(58px + var(--safe-top)) clamp(8px, 2.4vw, 18px) calc(14px + var(--safe-bottom));
+}
+
+body.is-web-fullscreen .hud__immersive-key {
+  display: none;
+}
+
+/* 微信 X5：首屏不启动的重效果降级为纯渐变 / 轻量 Canvas */
+html.is-x5 .ambient__grain,
+html.is-x5 .glass-card::after,
+html.is-x5 .letter-paper__grain {
+  display: none;
+}
+
+html.is-x5-lite .ambient__canvas,
+html.is-x5-lite .unseal-fx__petals,
+html.is-x5-lite .unseal-fx__dust {
+  display: none !important;
+}
+
+/* 低端 X5 首屏使用系统衬线字体，避免同时下载多份中英文字体子集；
+   其他设备仍使用 vendor/fonts 下的自托管子集。 */
+html.is-x5-lite {
+  --serif-cn: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --serif-en: "Times New Roman", Georgia, "Noto Serif CJK SC", serif;
+}
+
+html.is-x5-lite .glass-sheen::before,
+html.is-x5-lite .btn__ripple,
+html.is-x5-lite .music-card__glow,
+html.is-x5-lite .finale__halo,
+html.is-x5-lite .finale__seal,
+html.is-x5-lite .fireworks-orb__ring--two {
+  animation: none !important;
+}
+
+html.is-wechat .hud__immersive-key {
   display: none;
 }
 
@@ -2727,6 +2871,8 @@ body.is-low-power .finale__halo {
 
   .aurora-blob,
   .aurora-ribbon,
+  html.is-wechat .ambient__base::before,
+  html.is-wechat .ambient__base::after,
   .ambient__mist,
   .orb,
   .star,
@@ -3189,11 +3335,11 @@ body.is-low-power .finale__halo {
       <div class="stage__inner stage__inner--gate">
         <div class="gate__intro">
           <p class="eyebrow"><span class="eyebrow__line"></span>THE 350TH DAY<span class="eyebrow__line"></span></p>
-          <h1 class="display display--gate">写给<span class="ink-rose">玉糕</span>的信</h1>
+          <h1 class="display display--gate">新年<span class="ink-rose">快乐</span></h1>
           <p class="display-en">A letter beneath the same sky</p>
         </div>
 
-        <div class="glass-card gate-card" id="gate-card" data-liquid-glass='{"bezel":46,"thickness":34,"ior":1.48,"profile":"squircle","refraction":1.15,"blur":8,"saturation":1.35,"specular":0.72,"specular":{"angle":-58},"pixelRatio":1}'>
+        <div class="glass-card gate-card" id="gate-card">
           <span class="glass-sheen" aria-hidden="true"></span>
           <div class="gate-card__seal" id="gate-seal" aria-hidden="true">
             <svg viewBox="0 0 120 120" role="presentation">
@@ -3264,7 +3410,7 @@ body.is-low-power .finale__halo {
         </header>
 
         <div class="memory-layout">
-          <aside class="glass-card music-card" id="music-card" data-liquid-glass='{"bezel":36,"thickness":26,"ior":1.46,"profile":"squircle","refraction":1.1,"blur":7,"saturation":1.32,"specular":0.68,"specular":{"angle":-56},"pixelRatio":1}'>
+          <aside class="glass-card music-card" id="music-card">
             <span class="glass-sheen" aria-hidden="true"></span>
             <div class="music-card__disc" aria-hidden="true">
               <div class="vinyl" id="vinyl">
@@ -3278,7 +3424,7 @@ body.is-low-power .finale__halo {
               <p class="music-card__eyebrow">SOUNDTRACK · 我们的背景音乐</p>
               <h3 class="music-card__title">《双星》</h3>
               <p class="music-card__artist">BY2</p>
-              <p class="music-card__status" id="music-status" role="status" aria-live="polite">点击播放 · BY2《双星》</p>
+              <p class="music-card__status" id="music-status" role="status" aria-live="polite">解锁后自动播放 · BY2《双星》</p>
               <div class="music-card__controls">
                 <button class="btn btn--play" id="music-toggle" type="button" aria-label="播放 BY2《双星》" aria-pressed="false">
                   <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6c0-.9 1-1.5 1.8-1L18 10.4c.8.5.8 1.7 0 2.2l-7.7 4.8c-.8.5-1.8-.1-1.8-1z"/></svg>
@@ -3288,9 +3434,9 @@ body.is-low-power .finale__halo {
                 <div class="music-meter" id="music-meter" aria-hidden="true">
                   <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
                 </div>
-                <button class="btn btn--loop is-on" id="music-loop" type="button" aria-pressed="true" title="循环播放">循环</button>
+                <span class="btn btn--loop is-on music-loop-tag" aria-hidden="true">自动循环</span>
               </div>
-              <p class="music-card__note">本地音频 · 点击后加载并循环播放</p>
+              <p class="music-card__note">暗号解锁后自动播放 · 点击按钮可暂停</p>
             </div>
           </aside>
 
@@ -3314,11 +3460,11 @@ body.is-low-power .finale__halo {
         <header class="stage-head stage-head--center">
           <p class="chapter"><span>CHAPTER 03</span><span class="chapter__dot"></span><span>见字如面</span></p>
           <h2 class="stage-title">小作文<span class="ink-rose">信笺</span></h2>
-          <p class="stage-sub" id="letter-sub">给玉米蛋糕 · 写在认识的第 350 天</p>
+          <p class="stage-sub" id="letter-sub">To 玉米蛋糕 · 新年快乐</p>
         </header>
 
         <div class="letter-stack">
-          <div class="glass-card letter-frame" id="letter-frame" data-liquid-glass='{"bezel":34,"thickness":22,"ior":1.45,"profile":"squircle","refraction":1.0,"blur":8,"saturation":1.25,"specular":0.6,"specular":{"angle":-52},"pixelRatio":1}'>
+          <div class="glass-card letter-frame" id="letter-frame">
             <span class="glass-sheen" aria-hidden="true"></span>
             <article class="letter-paper" id="letter-paper" aria-live="polite">
               <div class="letter-paper__grain" aria-hidden="true"></div>
@@ -3420,12 +3566,26 @@ body.is-low-power .finale__halo {
     <div class="noscript">这封信需要 JavaScript 才能拆开，请在浏览器中启用 JavaScript 后刷新。</div>
   </noscript>
 
+  <!-- 全程只有一个 HTMLAudioElement：preload=auto，暗号解锁时直接 play() -->
+  <audio
+    id="bg-music"
+    data-src="./assets/shuangxing.mp3"
+    preload="auto"
+    loop
+    playsinline
+    webkit-playsinline="true"
+    x5-playsinline="true"
+    x5-video-player-type="h5"
+    aria-hidden="true"
+  ></audio>
+
   <!--
     加载策略：
-    - 首屏只加载小体积 app.js 与 GSAP（defer / 非阻塞）；
-    - Howler（首次点击音乐）、tsParticles（首次进入阶段 4）、
-      liquid-glass-svg（桌面端首次需要真实折射时）全部按需加载；
-    - 所有库均已本地化到 vendor/，不依赖 CDN。
+    - 首屏先显示静态门禁 UI 与内联 CSS，app.js / GSAP 异步启动；
+    - 音乐使用单个原生 <audio preload="auto">；
+    - 背景粒子和烟花全部为 Canvas 2D，不加载 three.js / tsParticles / Howler；
+    - 微信 X5 使用轻量粒子，低端 X5 关闭背景粒子只留 CSS 极光；
+    - GSAP 与字体均已本地化到 vendor/，不依赖 CDN。
   -->
   <script defer src="./vendor/gsap/gsap.min.js"></script>
   <script type="module">
@@ -3438,12 +3598,13 @@ body.is-low-power .finale__halo {
     const waitForGsap = (tries = 0) => {
       if (window.gsap) { start(); return; }
       if (tries < 80) { window.setTimeout(() => waitForGsap(tries + 1), 50); return; }
-      // 极端情况下仍启动：app.js 内置了无 GSAP 的降级路径
+      // 本地 GSAP 正常可用；仍启动以便门禁基础事件可以被绑定。
       start();
     };
-    // 先让内联 CSS 与门禁骨架完成首帧绘制，再解析/启动应用逻辑
-    if ('requestIdleCallback' in window) window.requestIdleCallback(waitForGsap, { timeout: 300 });
-    else window.requestAnimationFrame(() => window.setTimeout(waitForGsap, 0));
+    // 先让内联 CSS 与门禁骨架完成首帧绘制；只等一帧就启动门禁逻辑，
+    // 重特效（背景 Canvas / 阶段 4 烟花引擎）继续延后，不再让可交互状态等空闲回调。
+    if ('requestAnimationFrame' in window) window.requestAnimationFrame(() => window.setTimeout(waitForGsap, 0));
+    else window.setTimeout(waitForGsap, 0);
   </script>
 </body>
 </html>

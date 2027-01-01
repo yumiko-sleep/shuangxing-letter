@@ -1,55 +1,62 @@
 /**
- * 音乐入口 · 基于 Howler.js 2.2.4
- * - 初始只显示待播放状态，不请求 Howler、也不请求音频
- * - 首次点击后才加载 Howler 与 assets/shuangxing.mp3
- * - html5 模式流式播放，不占首屏关键路径
- * - 文件缺失：onloaderror → 优雅回到降级文案，不抛异常
- * - 文件存在：html5 流式加载、淡入淡出、循环 / 重播
+ * 《双星》播放器 · 原生 HTMLAudioElement
+ * - 单个 <audio id="bg-music">，preload=auto、loop、volume=0.7
+ * - 暗号校验通过的用户手势内直接 play()，不等待按钮点击，也不加载 Howler
+ * - 手动暂停才停；切换舞台 / 再拆一次都不暂停
+ * - 播放失败自动重试一次，仍失败才显示错误并允许手动重试
  */
 export function createMusicPlayer(config, handlers = {}) {
-  let howlerPromise = null;
-  const ensureHowler = () => {
-    if (typeof window !== 'undefined' && typeof window.Howl === 'function') return Promise.resolve(true);
-    if (!howlerPromise) {
-      howlerPromise = new Promise((resolve) => {
-        const script = document.createElement('script');
-        script.src = './vendor/howler/howler.min.js';
-        script.async = true;
-        script.onload = () => {
-          if (typeof window.Howl !== 'function') howlerPromise = null;
-          resolve(typeof window.Howl === 'function');
-        };
-        script.onerror = () => {
-          howlerPromise = null;
-          resolve(false);
-        };
-        document.head.appendChild(script);
-      });
-    }
-    return howlerPromise;
-  };
+  let audio = document.getElementById('bg-music');
+  if (!audio) {
+    audio = document.createElement('audio');
+    audio.id = 'bg-music';
+    audio.hidden = true;
+    audio.preload = 'auto';
+    audio.loop = true;
+    audio.playsInline = true;
+    audio.src = config.src;
+    document.body.appendChild(audio);
+  }
 
-  const fadeInMs = config.fadeInMs ?? 1600;
-  const fadeOutMs = config.fadeOutMs ?? 700;
-  const volume = config.volume ?? 0.82;
-  const idleMessage = config.idleMessage ?? `点击播放 · ${config.artist}《${config.title}》`;
+  const volume = Math.min(1, Math.max(0, Number(config.volume) || 0.7));
+  const retryLimit = 1;
+  const retryDelay = Number(config.retryDelayMs) || 380;
+  const idleMessage = config.idleMessage || `解锁后自动播放 · ${config.artist}《${config.title}》`;
+  const loadingMessage = config.loadingMessage || `正在准备 ${config.artist}《${config.title}》…`;
+  const retryMessage = config.retryMessage || '正在重试播放…';
+  const playingMessage = config.playingMessage || `正在播放 · ${config.artist}《${config.title}》`;
+  const pausedMessage = config.pausedMessage || '已暂停 · 点击继续播放';
+  const errorMessage = config.errorMessage || '音乐暂时没播放 · 点击重试';
 
-  let sound = null;
-  let soundId = null;
-  let pendingPlay = false;
-  let fadeTimer = null;
-  let loadedOnce = false;
-  let ended = false;
+  let retryCount = 0;
+  let retryTimer = null;
+  let manualPaused = false;
+  let started = false;
+  let failureReported = false;
 
   const state = {
     status: 'idle', // idle | loading | playing | paused | missing
-    loop: Boolean(config.loop),
     message: idleMessage,
+    loop: true,
+    manualPaused: false,
+    retryCount: 0,
     ended: false,
   };
 
+  function finite(value) {
+    return Number.isFinite(value) ? Number(value.toFixed(3)) : 0;
+  }
+
   function emit() {
-    handlers.onChange?.({ ...state, playing: state.status === 'playing' });
+    handlers.onChange?.({
+      ...state,
+      playing: state.status === 'playing',
+      manualPaused,
+      retryCount,
+      duration: finite(audio.duration),
+      currentTime: finite(audio.currentTime),
+      readyState: audio.readyState,
+    });
   }
 
   function setStatus(status, message) {
@@ -58,244 +65,208 @@ export function createMusicPlayer(config, handlers = {}) {
     emit();
   }
 
-  function cleanupSound() {
-    if (sound) {
-      const old = sound;
-      sound = null;
-      soundId = null;
-      try {
-        old.unload();
-      } catch {
-        /* 忽略卸载异常：降级路径不应打断页面 */
-      }
+  function clearRetryTimer() {
+    if (retryTimer) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
     }
   }
 
-  function markMissing(wasAttempt = false) {
-    cleanupSound();
-    pendingPlay = false;
-    ended = false;
-    loadedOnce = false;
-    state.ended = false;
-    setStatus('missing', config.missingMessage);
-    if (wasAttempt) handlers.onMissing?.();
-  }
-
-  function startPlayback() {
-    if (!sound) return;
-    if (state.loop !== undefined) sound.loop(state.loop);
-    if (ended) {
-      try {
-        sound.seek(0);
-      } catch {
-        /* noop */
-      }
-      ended = false;
-      state.ended = false;
-    }
-    clearTimeout(fadeTimer);
-    fadeTimer = null;
-    try {
-      // 在 play() 之前归零：Howler 开始播放时 _playLock 为 true，
-      // 此时调用 volume()/fade() 会被塞进不会执行的队列，首次播放就会静音。
-      if (sound.state() === 'loaded') sound.volume(0);
-      const id = sound.play(soundId ?? undefined);
-      if (id === null) {
-        ended = true;
-        state.ended = true;
-        setStatus('paused', '播放未开始 · 再点一次试试');
-        return;
-      }
-      soundId = id;
-      setStatus('playing', `正在播放 · ${config.artist}《${config.title}》`);
-    } catch {
-      setStatus('paused', '播放未开始 · 再点一次试试');
-    }
-  }
-
-  function loadAndPlay() {
-    if (typeof window.Howl !== 'function') {
-      markMissing(true);
-      return;
-    }
-    if (sound && sound.state() === 'loaded') {
-      startPlayback();
-      return;
-    }
-    if (sound && sound.state() === 'loading') {
-      pendingPlay = true;
-      return;
-    }
-
-    cleanupSound();
-    pendingPlay = true;
-    ended = false;
-    state.ended = false;
-    setStatus('loading', `正在放下 ${config.artist}《${config.title}》…`);
-
-    let self = null;
-    try {
-      self = new window.Howl({
-        src: [config.src],
-        html5: true,
-        format: ['mp3'],
-        loop: state.loop,
-        volume: 0,
-        preload: true,
-        onload() {
-          if (sound !== self) return;
-          loadedOnce = true;
-          if (pendingPlay) {
-            pendingPlay = false;
-            startPlayback();
-          } else {
-            setStatus('paused', '已就绪 · 点击播放');
-          }
-        },
-        onloaderror() {
-          if (sound !== self) return;
-          markMissing(true);
-        },
-        onplay() {
-          if (sound !== self) return;
-          if (state.status !== 'playing') return;
-          // onplay 在 play() 的 Promise 结束后才触发，此时 _playLock 已释放，
-          // 在这里实际启动 Howler 淡入。
+  function handleFailure() {
+    if (retryTimer) return;
+    if (retryCount < retryLimit) {
+      retryCount += 1;
+      state.retryCount = retryCount;
+      setStatus('loading', retryMessage);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        // 只有媒体元素自身报错时才重新 load；普通自动播放受限不重置进度。
+        if (audio.error) {
           try {
-            self.volume(0);
-            self.fade(0, volume, fadeInMs);
+            audio.load();
           } catch {
             /* noop */
           }
-          setStatus('playing', `正在播放 · ${config.artist}《${config.title}》`);
-        },
-        onpause() {
-          if (sound !== self) return;
-          if (state.status === 'missing') return;
-          setStatus('paused', ended ? '播放结束 · 点击重播' : '已暂停 · 点击继续播放');
-        },
-        onplayerror() {
-          if (sound !== self) return;
-          setStatus('paused', '播放未开始 · 再点一次试试');
-        },
-        onend() {
-          if (sound !== self) return;
-          if (!state.loop) {
-            ended = true;
-            state.ended = true;
-            setStatus('paused', '播放结束 · 点击重播');
-          }
-        },
-      });
-      sound = self;
+        }
+        startAttempt();
+      }, retryDelay);
+      return;
+    }
+
+    if (failureReported) return;
+    failureReported = true;
+    state.status = 'paused';
+    state.ended = audio.ended;
+    setStatus('paused', errorMessage);
+    handlers.onError?.({ message: errorMessage, retryCount });
+  }
+
+  function attachPlayPromise(playResult) {
+    if (!playResult || typeof playResult.then !== 'function') return;
+    playResult.then(
+      () => {
+        // 'playing' 事件负责更新 UI；这里只处理浏览器提前消音的极端情况。
+        if (state.status === 'loading') setStatus('playing', playingMessage);
+      },
+      () => {
+        handleFailure();
+      }
+    );
+  }
+
+  function startAttempt() {
+    clearRetryTimer();
+    audio.loop = true;
+    audio.volume = volume;
+    failureReported = false;
+    if (audio.ended || (audio.currentTime >= audio.duration && Number.isFinite(audio.duration))) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        /* noop */
+      }
+    }
+    setStatus('loading', retryCount > 0 ? retryMessage : loadingMessage);
+    let result;
+    try {
+      result = audio.play();
     } catch {
-      markMissing(true);
+      handleFailure();
+      return;
     }
+    attachPlayPromise(result);
   }
 
-  async function toggle() {
-    if (state.status === 'loading') return;
-    if (state.status === 'playing') {
-      if (!sound) {
-        setStatus('paused', '已暂停 · 点击继续播放');
-        return;
-      }
-      clearTimeout(fadeTimer);
-      try {
-        const current = sound.volume();
-        sound.fade(current, 0, fadeOutMs);
-      } catch {
-        /* noop */
-      }
-      setStatus('paused', '已暂停 · 点击继续播放');
-      fadeTimer = setTimeout(() => {
-        if (!sound) return;
-        try {
-          if (sound.playing()) sound.pause();
-        } catch {
-          /* noop */
-        }
-      }, fadeOutMs + 40);
+  /**
+   * 暗号解锁 / 再拆一次时调用。
+   * 用户手动暂停后保持暂停；其余情况确保音乐在播，切阶段不会停。
+   */
+  function autoPlay() {
+    started = true;
+    if (manualPaused) {
+      emit();
       return;
     }
-    if (state.status === 'paused' && sound && sound.state() === 'loaded') {
-      // 淡出尚未结束时再次点击：取消暂停定时器，把音量淡回来，不重启音轨。
-      if (sound.playing()) {
-        clearTimeout(fadeTimer);
-        fadeTimer = null;
-        try {
-          const current = sound.volume();
-          sound.fade(current, volume, fadeInMs);
-        } catch {
-          /* noop */
-        }
-        setStatus('playing', `正在播放 · ${config.artist}《${config.title}》`);
-        return;
+    if (!audio.paused && !audio.ended) {
+      if (state.status !== 'playing' && state.status !== 'loading') {
+        setStatus('playing', playingMessage);
       }
-      startPlayback();
       return;
     }
-    // 首次点击音乐按钮时才加载 Howler（约 36KB），不占首屏关键路径
-    setStatus('loading', `正在放下 ${config.artist}《${config.title}》…`);
-    const ready = await ensureHowler();
-    if (!ready) {
-      markMissing(true);
-      return;
-    }
-    loadAndPlay();
+    retryCount = 0;
+    state.retryCount = 0;
+    failureReported = false;
+    clearRetryTimer();
+    startAttempt();
   }
 
-  function toggleLoop() {
-    state.loop = !state.loop;
-    if (sound) {
-      try {
-        sound.loop(state.loop);
-      } catch {
-        /* noop */
-      }
+  function toggle() {
+    if (!audio.paused && !audio.ended) {
+      manualPaused = true;
+      state.manualPaused = true;
+      clearRetryTimer();
+      audio.pause();
+      setStatus('paused', pausedMessage);
+      return;
     }
-    emit();
+
+    manualPaused = false;
+    state.manualPaused = false;
+    started = true;
+    retryCount = 0;
+    state.retryCount = 0;
+    failureReported = false;
+    clearRetryTimer();
+    startAttempt();
   }
 
   function reset() {
-    clearTimeout(fadeTimer);
-    pendingPlay = false;
-    ended = false;
-    state.ended = false;
-    if (sound && sound.state() === 'loaded') {
-      try {
-        sound.stop();
-        sound.volume(0);
-      } catch {
-        /* noop */
-      }
-      setStatus('paused', '已暂停 · 点击继续播放');
-      return;
+    clearRetryTimer();
+    manualPaused = false;
+    state.manualPaused = false;
+    started = false;
+    failureReported = false;
+    retryCount = 0;
+    state.retryCount = 0;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      /* noop */
     }
-    cleanupSound();
-    loadedOnce = false;
     setStatus('idle', idleMessage);
   }
 
   function getState() {
     return {
       ...state,
-      playing: state.status === 'playing',
-      loadedOnce,
-      hasHowler: typeof window !== 'undefined' && typeof window.Howl === 'function',
+      status: state.status,
+      playing: !audio.paused && !audio.ended && state.status === 'playing',
+      loop: true,
+      manualPaused,
+      started,
+      retryCount,
+      duration: finite(audio.duration),
+      currentTime: finite(audio.currentTime),
+      readyState: audio.readyState,
+      errorCode: audio.error?.code ?? null,
+      source: audio.currentSrc || audio.src,
+      mode: 'html-audio',
     };
   }
+
+  audio.preload = 'auto';
+  audio.loop = true;
+  audio.volume = volume;
+  audio.playsInline = true;
+  audio.setAttribute('playsinline', '');
+  audio.setAttribute('webkit-playsinline', '');
+  if (!audio.getAttribute('src') && config.src) audio.src = config.src;
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (state.status === 'idle') emit();
+  });
+  audio.addEventListener('playing', () => {
+    state.ended = false;
+    if (!manualPaused) setStatus('playing', playingMessage);
+  });
+  audio.addEventListener('waiting', () => {
+    if (!audio.paused && !manualPaused) setStatus('loading', loadingMessage);
+  });
+  audio.addEventListener('stalled', () => {
+    if (!audio.paused && !manualPaused) setStatus('loading', loadingMessage);
+  });
+  audio.addEventListener('pause', () => {
+    if (audio.ended) return;
+    setStatus('paused', manualPaused ? pausedMessage : '已暂停 · 点击继续播放');
+  });
+  audio.addEventListener('ended', () => {
+    state.ended = true;
+    if (!manualPaused) {
+      // loop 正常时不会走到这里；万一浏览器忽略了 loop，从 0 秒接上。
+      try {
+        audio.currentTime = 0;
+      } catch {
+        /* noop */
+      }
+      startAttempt();
+    } else {
+      setStatus('paused', pausedMessage);
+    }
+  });
+  audio.addEventListener('error', () => {
+    if (started && !manualPaused) handleFailure();
+  });
 
   emit();
 
   return {
+    autoPlay,
     toggle,
-    toggleLoop,
     reset,
     getState,
-    /** 音频没有文件时，每次重试都保持静默降级 */
     get isMissing() {
-      return state.status === 'missing';
+      return Boolean(audio.error);
     },
   };
 }

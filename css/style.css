@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   第三百五十封信 · 给双星
+   新年快乐 · 给双星
    粉晶液态玻璃 + 晨雾极光 · 移动端竖屏优先
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -73,6 +73,7 @@ button,
 input {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
 }
 
 button {
@@ -160,6 +161,43 @@ input:focus-visible {
     radial-gradient(80% 68% at 14% 92%, rgba(58, 24, 70, 0.62) 0%, rgba(22, 8, 26, 0) 68%),
     radial-gradient(60% 50% at 88% 78%, rgba(117, 48, 44, 0.35) 0%, rgba(22, 9, 20, 0) 70%),
     linear-gradient(168deg, #1c0a1b 0%, #120713 46%, #08040a 100%);
+}
+
+/* 微信内置浏览器不首屏启动 Canvas 时，也有纯 CSS 的低成本极光流动。 */
+html.is-wechat .ambient__base::before,
+html.is-wechat .ambient__base::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+html.is-wechat .ambient__base::before {
+  left: -18%;
+  top: -18%;
+  width: 92%;
+  height: 72%;
+  background: radial-gradient(ellipse at center, rgba(255, 111, 170, 0.34) 0%, rgba(255, 111, 170, 0.12) 38%, rgba(255, 111, 170, 0) 72%);
+  animation: x5-aurora-rose 28s ease-in-out infinite alternate;
+}
+
+html.is-wechat .ambient__base::after {
+  right: -22%;
+  bottom: -12%;
+  width: 86%;
+  height: 68%;
+  background: radial-gradient(ellipse at center, rgba(173, 126, 255, 0.28) 0%, rgba(247, 214, 162, 0.1) 42%, rgba(173, 126, 255, 0) 74%);
+  animation: x5-aurora-lilac 34s ease-in-out infinite alternate;
+}
+
+@keyframes x5-aurora-rose {
+  from { transform: translate3d(-2%, -2%, 0) scale(0.98); }
+  to { transform: translate3d(4%, 3%, 0) scale(1.08); }
+}
+
+@keyframes x5-aurora-lilac {
+  from { transform: translate3d(3%, 2%, 0) scale(1.04); }
+  to { transform: translate3d(-3%, -2%, 0) scale(0.97); }
 }
 
 .ambient__canvas {
@@ -909,7 +947,7 @@ input:focus-visible {
   z-index: 2;
 }
 
-/* 玻璃高光扫过：只动 transform，不触碰 liquid-glass-svg 元素的 style */
+/* 玻璃高光扫过：只动 transform，避免触发大卡片整层重绘 */
 .glass-sheen {
   position: absolute;
   inset: 0;
@@ -1662,6 +1700,11 @@ input:focus-visible {
   border-color: rgba(247, 214, 162, 0.48);
   background: rgba(247, 214, 162, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 18px rgba(247, 214, 162, 0.1);
+}
+
+.music-loop-tag {
+  pointer-events: none;
+  cursor: default;
 }
 
 .music-card__note {
@@ -2553,20 +2596,23 @@ input:focus-visible {
 
 /* 全屏 / 沉浸模式：压缩 HUD 与舞台边距、隐藏滚动条 */
 body.is-native-fullscreen .stage,
-body.is-immersive .stage {
+body.is-immersive .stage,
+body.is-web-fullscreen .stage {
   padding: calc(62px + var(--safe-top)) clamp(10px, 2.4vw, 22px) calc(18px + var(--safe-bottom));
   scrollbar-width: none;
 }
 
 body.is-native-fullscreen .stage::-webkit-scrollbar,
-body.is-immersive .stage::-webkit-scrollbar {
+body.is-immersive .stage::-webkit-scrollbar,
+body.is-web-fullscreen .stage::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
 }
 
 body.is-native-fullscreen .hud,
-body.is-immersive .hud {
+body.is-immersive .hud,
+body.is-web-fullscreen .hud {
   padding: calc(8px + var(--safe-top)) clamp(12px, 3vw, 30px) 8px;
   background: linear-gradient(180deg, rgba(9, 4, 11, 0.42), rgba(9, 4, 11, 0));
 }
@@ -2574,17 +2620,76 @@ body.is-immersive .hud {
 body.is-native-fullscreen .hud__wordmark,
 body.is-native-fullscreen .hud__steps,
 body.is-immersive .hud__wordmark,
-body.is-immersive .hud__steps {
+body.is-immersive .hud__steps,
+body.is-web-fullscreen .hud__wordmark,
+body.is-web-fullscreen .hud__steps {
   display: none;
 }
 
 body.is-native-fullscreen .hud__brand,
-body.is-immersive .hud__brand {
+body.is-immersive .hud__brand,
+body.is-web-fullscreen .hud__brand {
   gap: 0;
 }
 
 body.is-native-fullscreen .gate__whisper,
-body.is-immersive .gate__whisper {
+body.is-immersive .gate__whisper,
+body.is-web-fullscreen .gate__whisper {
+  display: none;
+}
+
+/* 微信 X5：CSS 网页全屏（不调用 Fullscreen API） */
+html.is-web-fullscreen,
+html.is-web-fullscreen body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.is-web-fullscreen #app {
+  position: fixed;
+  inset: 0;
+}
+
+body.is-web-fullscreen .stage {
+  padding: calc(58px + var(--safe-top)) clamp(8px, 2.4vw, 18px) calc(14px + var(--safe-bottom));
+}
+
+body.is-web-fullscreen .hud__immersive-key {
+  display: none;
+}
+
+/* 微信 X5：首屏不启动的重效果降级为纯渐变 / 轻量 Canvas */
+html.is-x5 .ambient__grain,
+html.is-x5 .glass-card::after,
+html.is-x5 .letter-paper__grain {
+  display: none;
+}
+
+html.is-x5-lite .ambient__canvas,
+html.is-x5-lite .unseal-fx__petals,
+html.is-x5-lite .unseal-fx__dust {
+  display: none !important;
+}
+
+/* 低端 X5 首屏使用系统衬线字体，避免同时下载多份中英文字体子集；
+   其他设备仍使用 vendor/fonts 下的自托管子集。 */
+html.is-x5-lite {
+  --serif-cn: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --serif-en: "Times New Roman", Georgia, "Noto Serif CJK SC", serif;
+}
+
+html.is-x5-lite .glass-sheen::before,
+html.is-x5-lite .btn__ripple,
+html.is-x5-lite .music-card__glow,
+html.is-x5-lite .finale__halo,
+html.is-x5-lite .finale__seal,
+html.is-x5-lite .fireworks-orb__ring--two {
+  animation: none !important;
+}
+
+html.is-wechat .hud__immersive-key {
   display: none;
 }
 
@@ -2654,6 +2759,8 @@ body.is-low-power .finale__halo {
 
   .aurora-blob,
   .aurora-ribbon,
+  html.is-wechat .ambient__base::before,
+  html.is-wechat .ambient__base::after,
   .ambient__mist,
   .orb,
   .star,
