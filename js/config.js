@@ -34,11 +34,13 @@ export const CONFIG = {
 
   /* ───────────────────── 阶段 2 · 音乐入口 + 记忆 ───────────────────── */
   audio: {
-    /** 后续把音频放到 assets/shuangxing.mp3 即可，无需修改代码 */
+    /** 音频已放入 assets/shuangxing.mp3；首次点击后才加载 */
     src: 'assets/shuangxing.mp3',
     title: '双星',
     artist: 'BY2',
-    /** 文件不存在时页面显示的原样文案 */
+    /** 首次进入阶段 2、还没点击播放时的提示 */
+    idleMessage: '点击播放 · BY2《双星》',
+    /** 文件缺失或加载失败时显示的降级文案 */
     missingMessage: '音乐待放入：assets/shuangxing.mp3',
     fadeInMs: 1600,
     fadeOutMs: 700,

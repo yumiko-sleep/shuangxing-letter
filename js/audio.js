@@ -1,8 +1,9 @@
 /**
  * 音乐入口 · 基于 Howler.js 2.2.4
- * - 初始只显示占位，不主动请求不存在的音频
- * - 点击后才尝试加载 assets/shuangxing.mp3
- * - 文件缺失：onloaderror → 优雅回到占位文案，不抛异常
+ * - 初始只显示待播放状态，不请求 Howler、也不请求音频
+ * - 首次点击后才加载 Howler 与 assets/shuangxing.mp3
+ * - html5 模式流式播放，不占首屏关键路径
+ * - 文件缺失：onloaderror → 优雅回到降级文案，不抛异常
  * - 文件存在：html5 流式加载、淡入淡出、循环 / 重播
  */
 export function createMusicPlayer(config, handlers = {}) {
@@ -31,17 +32,19 @@ export function createMusicPlayer(config, handlers = {}) {
   const fadeInMs = config.fadeInMs ?? 1600;
   const fadeOutMs = config.fadeOutMs ?? 700;
   const volume = config.volume ?? 0.82;
+  const idleMessage = config.idleMessage ?? `点击播放 · ${config.artist}《${config.title}》`;
 
   let sound = null;
+  let soundId = null;
   let pendingPlay = false;
   let fadeTimer = null;
   let loadedOnce = false;
   let ended = false;
 
   const state = {
-    status: 'missing', // missing | loading | playing | paused
+    status: 'idle', // idle | loading | playing | paused | missing
     loop: Boolean(config.loop),
-    message: config.missingMessage,
+    message: idleMessage,
     ended: false,
   };
 
@@ -59,6 +62,7 @@ export function createMusicPlayer(config, handlers = {}) {
     if (sound) {
       const old = sound;
       sound = null;
+      soundId = null;
       try {
         old.unload();
       } catch {
@@ -90,16 +94,19 @@ export function createMusicPlayer(config, handlers = {}) {
       state.ended = false;
     }
     clearTimeout(fadeTimer);
+    fadeTimer = null;
     try {
-      const id = sound.play();
+      // 在 play() 之前归零：Howler 开始播放时 _playLock 为 true，
+      // 此时调用 volume()/fade() 会被塞进不会执行的队列，首次播放就会静音。
+      if (sound.state() === 'loaded') sound.volume(0);
+      const id = sound.play(soundId ?? undefined);
       if (id === null) {
         ended = true;
         state.ended = true;
         setStatus('paused', '播放未开始 · 再点一次试试');
         return;
       }
-      sound.volume(0);
-      sound.fade(0, volume, fadeInMs);
+      soundId = id;
       setStatus('playing', `正在播放 · ${config.artist}《${config.title}》`);
     } catch {
       setStatus('paused', '播放未开始 · 再点一次试试');
@@ -151,6 +158,15 @@ export function createMusicPlayer(config, handlers = {}) {
         },
         onplay() {
           if (sound !== self) return;
+          if (state.status !== 'playing') return;
+          // onplay 在 play() 的 Promise 结束后才触发，此时 _playLock 已释放，
+          // 在这里实际启动 Howler 淡入。
+          try {
+            self.volume(0);
+            self.fade(0, volume, fadeInMs);
+          } catch {
+            /* noop */
+          }
           setStatus('playing', `正在播放 · ${config.artist}《${config.title}》`);
         },
         onpause() {
@@ -203,6 +219,19 @@ export function createMusicPlayer(config, handlers = {}) {
       return;
     }
     if (state.status === 'paused' && sound && sound.state() === 'loaded') {
+      // 淡出尚未结束时再次点击：取消暂停定时器，把音量淡回来，不重启音轨。
+      if (sound.playing()) {
+        clearTimeout(fadeTimer);
+        fadeTimer = null;
+        try {
+          const current = sound.volume();
+          sound.fade(current, volume, fadeInMs);
+        } catch {
+          /* noop */
+        }
+        setStatus('playing', `正在播放 · ${config.artist}《${config.title}》`);
+        return;
+      }
       startPlayback();
       return;
     }
@@ -245,7 +274,7 @@ export function createMusicPlayer(config, handlers = {}) {
     }
     cleanupSound();
     loadedOnce = false;
-    setStatus('missing', config.missingMessage);
+    setStatus('idle', idleMessage);
   }
 
   function getState() {
