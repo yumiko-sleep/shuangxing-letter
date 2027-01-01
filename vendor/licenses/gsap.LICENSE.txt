@@ -1,0 +1,12 @@
+GSAP 3.15.1
+Copyright © GreenSock, Inc.
+
+GSAP is distributed under the GSAP Standard "No Charge" License.
+License page: https://gsap.com/standard-license
+Standard license text: https://gsap.com/standard-license/
+
+This project vendors gsap.min.js from the official npm package `gsap@3.15.1`.
+The npm package license field reads:
+"Standard 'no charge' license: https://gsap.com/standard-license."
+
+For the current authoritative terms, refer to the license page above.
