@@ -42,7 +42,7 @@ export function createFireworks({ config, quality, handlers = {} }) {
     if (!enginePromise) {
       enginePromise = new Promise((resolve) => {
         const script = document.createElement('script');
-        script.src = '../vendor/tsparticles/tsparticles.preset.fireworks.bundle.min.js';
+        script.src = './vendor/tsparticles/tsparticles.preset.fireworks.bundle.min.js';
         script.async = true;
         script.onload = () => {
           if (!window.tsParticles || typeof window.loadFireworksPreset !== 'function') enginePromise = null;

@@ -12,7 +12,7 @@ export function createMusicPlayer(config, handlers = {}) {
     if (!howlerPromise) {
       howlerPromise = new Promise((resolve) => {
         const script = document.createElement('script');
-        script.src = '../vendor/howler/howler.min.js';
+        script.src = './vendor/howler/howler.min.js';
         script.async = true;
         script.onload = () => {
           if (typeof window.Howl !== 'function') howlerPromise = null;

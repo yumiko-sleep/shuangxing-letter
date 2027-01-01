@@ -8,7 +8,7 @@ const gsap =
   window.gsap ||
   (await new Promise((resolve) => {
     const script = document.createElement('script');
-    script.src = '../vendor/gsap/gsap.min.js';
+    script.src = './vendor/gsap/gsap.min.js';
     script.onload = () => resolve(window.gsap || null);
     script.onerror = () => resolve(null);
     document.head.appendChild(script);
