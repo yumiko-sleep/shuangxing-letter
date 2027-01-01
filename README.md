@@ -3,11 +3,11 @@
 > 写给玉糕 / BY2 / 350 天的一封可拆封信。粉晶液态玻璃 + 晨雾极光，五阶段沉浸式体验，纯静态、可部署 GitHub Pages。
 
 > [!WARNING]
-> ## 当前待补内容
+> ## 当前内容状态
 >
 > 1. **暗号已确定**：正式门禁暗号是 `20130807`，已写入 [js/config.js](js/config.js) → `CONFIG.gate.passcode`，无需再替换。
 > 2. **音乐待补**：把 BY2《双星》放到 [`assets/shuangxing.mp3`](assets/shuangxing.mp3)。当前不需要改代码；文件不存在时页面会自动优雅降级。
-> 3. **信笺正文待补**：正文目前是优雅占位；替换 [js/config.js](js/config.js) 中 `CONFIG.letter.pages` 后，把 `CONFIG.letter.placeholder` 改为 `false`。
+> 3. **信笺正文已完成**：完整小作文按原文分为 5 页，抬头为 `To：玉米蛋糕🍰`，末尾落款为 `——生姜`。
 > 4. 替换/新增文案后运行 `python scripts/subset-fonts.py`，让中文字体子集覆盖新字；修改 CSS 后运行 `node scripts/build.mjs` 重新内联 CSS。
 
 线上预览：**https://yumiko-sleep.github.io/shuangxing-letter/**  
@@ -75,7 +75,7 @@ GitHub 仓库：**https://github.com/yumiko-sleep/shuangxing-letter**
 
 1. **门禁拆封（暗号 `20130807`）**：8 位数字输入；错误只做克制反馈、不进入正文；正确后触发闪白光爆、花瓣/星尘扩散结束门禁。
 2. **音乐入口 + 同担记忆**：BY2《双星》在玻璃唱片卡；未放音频时显示 `音乐待放入：assets/shuangxing.mp3` 并可点击重试；四段记忆按 2026.01.16 / 2026.08.04 / 2026.11.12 / 2027.01.01 排成时间轴。
-3. **小作文信笺**：当前为占位正文，每段/每行用 GSAP 淡入；手动「下一页」推进，共 5 页，可「上一页」回看；末页出现落款。
+3. **小作文信笺**：完整正文按原文五个自然段分为 5 页，每页用 GSAP 淡入；手动「下一页」推进，可「上一页」回看；末页出现落款。
 4. **彩蛋互动**：点击星幕或 LIGHT IT UP 玻璃球触发粉金烟花、漂浮音符、星屑爆裂；可连续叠加，约 6.8 秒后自动收敛并暂停粒子画布；烟花期间氛围层自动降频。
 5. **落款 + 新年祝福**：2027新年快乐 / 快乐健康 / 和BY2见面；落款「生姜」与「姜」印章；`BY2 / 350 DAYS`；「再拆一次」重置到门禁。
 
@@ -130,15 +130,15 @@ python -m http.server 4173 --bind 127.0.0.1
 ```js
 letter: {
   placeholder: false,
-  salutation: '致 同样爱着 BY2 的你：',
+  salutation: 'To：玉米蛋糕🍰',
   pages: [
-    { kicker: '信笺 · 壹', lines: ['第一段……', '第二段……'] },
+    { kicker: '信笺 · 壹', lines: ['第一段……'] },
     // 更多页……
   ],
 }
 ```
 
-`lines` 每一项是独立显现的一段/行；建议每页 2–4 段。替换正文后运行 `python scripts/subset-fonts.py` 更新字体子集。
+当前按原文五个自然段分为 5 页，每页一段；`lines` 每一项会被单独淡入。修改正文后运行 `python scripts/subset-fonts.py` 更新字体子集。
 
 ### 5.4 改完 CSS 后
 
@@ -175,7 +175,7 @@ git commit -m "Update"
 git push
 ```
 
-> 当前正式暗号：`20130807`。BY2《双星》音频与信笺正文仍待补入。
+> 当前正式暗号：`20130807`。BY2《双星》音频仍待补入。
 
 ---
 
