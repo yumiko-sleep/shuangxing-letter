@@ -19,17 +19,44 @@ export function createFireworks({ config, quality, handlers = {} }) {
   const maxLayers = config.maxLayers[tier] ?? config.maxLayers.mobile;
   const noteCount = config.notesPerClick[tier] ?? config.notesPerClick.mobile;
   const sparkCount = config.sparksPerClick[tier] ?? config.sparksPerClick.mobile;
+  const tierValue = (value) => (value && typeof value === 'object' ? value[tier] ?? value.mobile : value);
+  const emitterDuration = tierValue(config.emitterDuration);
+  const emitterDelay = tierValue(config.emitterDelay);
+  const fireworksFpsLimit = tier === 'desktop' ? 30 : tier === 'mobile' ? 24 : 20;
   const palette = config.palette;
   const noteGlyphs = ['♪', '♫', '♩', '♬', '♪', '♫', '♩', '♬'];
 
   let container = null;
   let loadPromise = null;
+  let enginePromise = null;
   let stopTimer = null;
   let fadeStopTimer = null;
   let emitterSeq = 0;
   let activeEmitters = [];
   let activeLayers = [];
   let failed = false;
+
+  // tsParticles + fireworks preset 只在阶段 4 首次进入时加载
+  const ensureEngine = () => {
+    if (window.tsParticles && typeof window.loadFireworksPreset === 'function') return Promise.resolve(true);
+    if (!enginePromise) {
+      enginePromise = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = '../vendor/tsparticles/tsparticles.preset.fireworks.bundle.min.js';
+        script.async = true;
+        script.onload = () => {
+          if (!window.tsParticles || typeof window.loadFireworksPreset !== 'function') enginePromise = null;
+          resolve(Boolean(window.tsParticles && typeof window.loadFireworksPreset === 'function'));
+        };
+        script.onerror = () => {
+          enginePromise = null;
+          resolve(false);
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return enginePromise;
+  };
 
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const rand = (min, max) => min + Math.random() * (max - min);
@@ -49,7 +76,7 @@ export function createFireworks({ config, quality, handlers = {} }) {
     effect: {
       type: 'trail',
       options: {
-        trail: { length: { min: 8, max: 18 }, minWidth: 0.7, maxWidth: 1.4 },
+        trail: { length: { min: 4, max: 10 }, minWidth: 0.7, maxWidth: 1.3 },
       },
     },
     size: {
@@ -71,11 +98,16 @@ export function createFireworks({ config, quality, handlers = {} }) {
     preset: 'fireworks',
     fullScreen: { enable: false },
     background: { color: 'transparent' },
-    fpsLimit: quality.fpsLimit,
-    detectRetina: quality.detectRetina,
+    fpsLimit: fireworksFpsLimit,
+    // 烟花画布固定 1x，避免高 DPR 设备上粒子渲染像素暴涨
+    detectRetina: false,
     emitters: [],
     sounds: { enable: false },
     particles: {
+      effect: {
+        type: 'trail',
+        options: { trail: { length: { min: 4, max: 9 }, minWidth: 0.8, maxWidth: 1.2 } },
+      },
       paint: {
         stroke: { color: { value: '#fff3e6' }, width: 1 },
         fill: { enable: false },
@@ -92,6 +124,8 @@ export function createFireworks({ config, quality, handlers = {} }) {
     if (failed) return Promise.reject(new Error('fireworks previously failed'));
 
     loadPromise = (async () => {
+      const engineReady = await ensureEngine();
+      if (!engineReady) throw new Error('tsParticles bundle failed to load');
       const tp = window.tsParticles;
       if (!tp || typeof tp.load !== 'function') throw new Error('tsParticles engine missing');
       if (typeof window.loadFireworksPreset !== 'function') throw new Error('fireworks preset missing');
@@ -131,6 +165,16 @@ export function createFireworks({ config, quality, handlers = {} }) {
 
     return loadPromise;
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!container) return;
+    try {
+      if (document.hidden) container.pause();
+      else if (stage?.classList.contains('is-lit')) container.play();
+    } catch {
+      /* noop */
+    }
+  });
 
   function warmup() {
     return ensure()
@@ -280,8 +324,8 @@ export function createFireworks({ config, quality, handlers = {} }) {
         autoPlay: true,
         name,
         direction: 'top',
-        life: { count: 1, duration: config.emitterDuration, wait: false },
-        rate: { delay: config.emitterDelay, quantity: 1 },
+        life: { count: 1, duration: emitterDuration, wait: false },
+        rate: { delay: emitterDelay, quantity: 1 },
         size: { width: tier === 'desktop' ? 78 : 64, height: 0, mode: 'percent' },
         position: { x: percent, y: 100 },
         startCount: 0,

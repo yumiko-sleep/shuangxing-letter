@@ -2,7 +2,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  *  ⚠️  发布前必须修改 · MUST CHANGE BEFORE PUBLISHING
  *  ───────────────────────────────────────────────────────────────────────────
- *  【临时预览暗号】19920323（仅用于预览，不是最终暗号）
+ *  【临时预览暗号】20130807（仅用于预览，不是最终暗号）
  *  【发布前必须改为】玉米蛋糕的生日，YYYYMMDD 八位数字
  *  示例：如果玉米蛋糕的生日是 2000 年 1 月 1 日 → "20000101"
  *
@@ -13,7 +13,7 @@
 
 export const CONFIG = {
   meta: {
-    title: '第三百五十封信 · 给双星',
+    title: '第三百五十封信 · 给玉糕',
     author: '生姜',
     year: '2027',
     themeColor: '#140812',
@@ -22,10 +22,10 @@ export const CONFIG = {
   /* ─────────────────────────── 阶段 1 · 门禁 ─────────────────────────── */
   gate: {
     /**
-     * ⚠️ 临时预览暗号 = "19920323"
+     * ⚠️ 临时预览暗号 = "20130807"
      * ⚠️ 发布前必须改为：玉米蛋糕的生日，YYYYMMDD 八位数字（例如 "20000101"）
      */
-    passcode: '19920323',
+    passcode: '20130807',
     length: 8,
     hint: '提示 · 一个被好好记住的日子，八位数字',
     messages: {
@@ -142,15 +142,15 @@ export const CONFIG = {
   fireworks: {
     /** 每次点击后的星光停留时长（毫秒），5–8 秒内自动收敛 */
     durationMs: 6800,
-    /** 发射器寿命（秒）：决定烟花何时停止继续升空 */
-    emitterDuration: 1.4,
+    /** 发射器寿命（秒）：桌面/手机/低端；减少火箭与分裂粒子数，保住 60fps */
+    emitterDuration: { desktop: 0.8, mobile: 0.7, low: 0.6 },
     /** 相邻两发火箭的间隔（秒） */
-    emitterDelay: 0.24,
+    emitterDelay: { desktop: 0.5, mobile: 0.55, low: 0.6 },
     /** 同时保留的点击层级上限，手机更低 */
-    maxLayers: { desktop: 5, mobile: 4, low: 2 },
-    notesPerClick: { desktop: 9, mobile: 6, low: 4 },
-    sparksPerClick: { desktop: 24, mobile: 16, low: 10 },
-    palette: ['#ffb3d3', '#ffd7e6', '#ffe3bd', '#f6c97a', '#fff4e8', '#e3c4ff'],
+    maxLayers: { desktop: 2, mobile: 2, low: 1 },
+    notesPerClick: { desktop: 5, mobile: 3, low: 2 },
+    sparksPerClick: { desktop: 12, mobile: 8, low: 4 },
+    palette: ['#ffb3d3', '#ffd7e6', '#f6c97a', '#e3c4ff'],
     tip: '轻触星幕任意处 · 可连续点亮',
     tipAfter: '星光会在大约 7 秒后落定 · 再点一次也可以',
   },

@@ -1,10 +1,19 @@
-import '../vendor/liquid-glass-svg/auto.js';
 import { CONFIG } from './config.js';
-import { initScene } from './scene.js';
+import { initAmbient } from './ambient.js';
 import { createMusicPlayer } from './audio.js';
 import { createFireworks } from './fireworks.js';
 
-const gsap = window.gsap;
+// GSAP 通过 defer 加载；极端情况下若尚未就绪，再补一次动态加载。没有阻塞首屏 HTML。
+const gsap =
+  window.gsap ||
+  (await new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = '../vendor/gsap/gsap.min.js';
+    script.onload = () => resolve(window.gsap || null);
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  }));
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -34,6 +43,10 @@ function detectQuality() {
     tier,
     reduced,
     lowPower,
+    // 实测：SVG backdrop-filter 叠在持续动态背景上时桌面仅约 4fps。
+    // 为满足 58–60fps，默认关闭真实 SVG 折射，改用无滤镜玻璃 + 动态 sheen；
+    // 如未来有纯 GPU 合成方案，可把这里改为 tier === 'desktop' && !reduced 做实验。
+    useSvgGlass: false,
     fpsLimit: tier === 'low' ? 36 : tier === 'mobile' ? 45 : 60,
     detectRetina: tier === 'desktop',
   };
@@ -41,6 +54,25 @@ function detectQuality() {
 
 const quality = detectQuality();
 if (quality.lowPower) document.body.classList.add('is-low-power');
+
+const ambientRates = {
+  sprite: quality.tier === 'low' ? 14 : 16,
+  aurora: quality.tier === 'desktop' ? 8 : quality.tier === 'mobile' ? 6 : 4,
+  calmSprite: quality.tier === 'low' ? 6 : 8,
+  calmAurora: quality.tier === 'low' ? 3 : 4,
+};
+
+function quietAmbient() {
+  if (!ambient) return;
+  ambient.setTargetFps(ambientRates.calmSprite);
+  ambient.setAuroraFps(ambientRates.calmAurora);
+}
+
+function resumeAmbient() {
+  if (!ambient) return;
+  ambient.setTargetFps(ambientRates.sprite);
+  ambient.setAuroraFps(ambientRates.aurora);
+}
 
 const state = {
   stage: 1,
@@ -53,6 +85,8 @@ const state = {
   letterBusy: false,
   letterTl: null,
 };
+
+let ambientCalmTimer = null;
 
 /* ───────────────────────────── 配置渲染 ───────────────────────────── */
 
@@ -351,8 +385,8 @@ function spawnUnsealParticles() {
   petalLayer.innerHTML = '';
   dustLayer.innerHTML = '';
 
-  const petalCount = quality.lowPower ? 10 : 18;
-  const dustCount = quality.lowPower ? 16 : 36;
+  const petalCount = quality.tier === 'desktop' ? 8 : quality.lowPower ? 4 : 5;
+  const dustCount = quality.tier === 'desktop' ? 14 : quality.lowPower ? 6 : 8;
 
   for (let i = 0; i < petalCount; i += 1) {
     const petal = document.createElement('span');
@@ -420,6 +454,8 @@ function playUnseal(onAdvance) {
     return;
   }
 
+  // 拆封转场期间降低氛围层刷新率，把主线程预算留给光爆/petals/星尘
+  quietAmbient();
   spawnUnsealParticles();
 
   gsap
@@ -432,8 +468,6 @@ function playUnseal(onAdvance) {
     // 只动外层容器：不要直接 tween 挂载 liquid-glass 的卡片，
     // 否则库会因 style 变化持续重建折射图，低端/桌面大尺寸下会阻塞主线程。
     .to('.stage__inner--gate', { opacity: 0, y: -24, duration: 0.6, ease: 'power2.in' }, 0.05)
-    .fromTo('.unseal-fx__core', { scale: 0.2, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.02)
-    .to('.unseal-fx__core', { scale: 3.4, opacity: 0, duration: 0.95, ease: 'power2.in' }, 0.55)
     .fromTo('.unseal-fx__flash', { opacity: 0 }, { opacity: 0.95, duration: 0.16, ease: 'power2.in' }, 0.26)
     .to('.unseal-fx__flash', { opacity: 0, duration: 0.7, ease: 'power2.out' }, 0.43)
     .add(advance, 0.98)
@@ -485,14 +519,7 @@ function getStage(target) {
 
 function animateMemoryIn() {
   if (quality.reduced) return;
-  const items = $$('#timeline .timeline__item');
-  gsap
-    .timeline()
-    .fromTo('.stage-head--memory', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, 0)
-    // 动布局外层而非 #music-card 本身，避免触发玻璃滤镜反复重建
-    .fromTo('.memory-layout', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' }, 0.1)
-    .fromTo(items, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.75, stagger: 0.12, ease: 'power3.out' }, 0.25)
-    .fromTo('.stage--memory .stage-actions', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.2');
+  // 舞台转场已经承担淡入 + 推进；记忆条目不重复逐条 tween，省下 4 个大卡片的重绘成本
 }
 
 function animateFireworksIn() {
@@ -503,27 +530,22 @@ function animateFireworksIn() {
 function animateFinaleIn() {
   if (quality.reduced) return;
   const wishes = $$('#finale-wishes .finale__wish');
-  gsap
-    .timeline()
-    .fromTo('.stage--finale .chapter', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, 0)
-    .fromTo('.finale__kicker', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, 0.1)
-    .fromTo(wishes, { opacity: 0, y: 28, filter: 'blur(8px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.9, stagger: 0.22, ease: 'power3.out' }, 0.2)
-    .fromTo('.finale__signature', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power2.out' }, '-=0.2')
-    .fromTo('.finale__mark', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.3')
-    .fromTo('.finale__foot', { opacity: 0 }, { opacity: 1, duration: 0.6, ease: 'power2.out' }, '-=0.2')
-    .fromTo('.btn--replay', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.7, ease: 'back.out(1.4)' }, '-=0.2');
+  gsap.fromTo(wishes, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, stagger: 0.16, ease: 'power2.out' });
 }
 
 function onStageEnter(stage) {
   if (stage === 1) {
+    scheduleLiquidGlass('#gate-card');
     animateGateIn();
     return;
   }
   if (stage === 2) {
+    scheduleLiquidGlass('#music-card');
     animateMemoryIn();
     return;
   }
   if (stage === 3) {
+    scheduleLiquidGlass('#letter-frame');
     startLetter();
     return;
   }
@@ -532,7 +554,6 @@ function onStageEnter(stage) {
     if (tip) tip.textContent = CONFIG.fireworks.tip;
     getStage(4)?.classList.remove('is-lit');
     fireworks.warmup();
-    animateFireworksIn();
     return;
   }
   if (stage === 5) {
@@ -549,6 +570,14 @@ function goToStage(target) {
   if (!next) return;
 
   const commit = () => {
+    // 离开彩蛋舞台时回收烟花画布与氛围降频计时器，阶段 5 恢复完整氛围帧率
+    if (state.stage === 4 && target !== 4) {
+      fireworks.reset();
+      if (ambient) {
+        window.clearTimeout(ambientCalmTimer);
+        resumeAmbient();
+      }
+    }
     if (prev) {
       prev.classList.remove('is-active');
       gsap.set(prev, { clearProps: 'opacity,transform,filter' });
@@ -565,18 +594,22 @@ function goToStage(target) {
     return;
   }
 
+  quietAmbient();
   state.transitioning = true;
   const tl = gsap.timeline({
     onComplete: () => {
       state.transitioning = false;
+      resumeAmbient();
     },
   });
 
   if (prev) {
-    tl.to(prev, { opacity: 0, y: -26, filter: 'blur(10px)', duration: 0.46, ease: 'power2.inOut' }, 0);
+    // 退场只做透明度，避免大面积 scale/移动导致的二次栅格化
+    tl.to(prev, { opacity: 0, duration: 0.28, ease: 'power2.inOut' }, 0);
   }
   tl.add(commit);
-  tl.fromTo(next, { opacity: 0, y: 30, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.88, ease: 'power3.out' });
+  // 纯透明度交叉淡入：避免整屏位移/缩放触发大图层反复栅格化；逐段显现交给信件/时间轴内部动画
+  tl.fromTo(next, { opacity: 0 }, { opacity: 1, duration: 0.55, ease: 'power2.out' });
   tl.set(next, { clearProps: 'opacity,transform,filter' });
 }
 
@@ -668,11 +701,10 @@ function renderLetterPage(index, { animate = true, fast = false } = {}) {
   const lineNodes = linesEl ? $$('.letter-line', linesEl) : [];
   state.letterTl = gsap.timeline({ onComplete: finish }).fromTo(
     lineNodes,
-    { opacity: 0, y: 22, filter: 'blur(7px)' },
+    { opacity: 0, y: 22 },
     {
       opacity: 1,
       y: 0,
-      filter: 'blur(0px)',
       duration: fast ? 0.5 : 0.95,
       stagger: fast ? 0.14 : 0.34,
       ease: 'power2.out',
@@ -707,15 +739,15 @@ function goLetterPage(index, { fast = false } = {}) {
   const paper = $('#letter-paper');
   gsap
     .timeline()
-    .to(paper, { opacity: 0, y: -14, rotationY: -7, filter: 'blur(7px)', duration: 0.42, ease: 'power2.in' })
+    .to(paper, { opacity: 0, y: -14, rotationY: -7, duration: 0.42, ease: 'power2.in' })
     .add(() => {
       state.letterPage = index;
       renderLetterPage(index, { animate: true, fast });
     })
     .fromTo(
       paper,
-      { opacity: 0, y: 16, rotationY: 7, filter: 'blur(7px)' },
-      { opacity: 1, y: 0, rotationY: 0, filter: 'blur(0px)', duration: fast ? 0.65 : 0.85, ease: 'power3.out' }
+      { opacity: 0, y: 16, rotationY: 7 },
+      { opacity: 1, y: 0, rotationY: 0, duration: fast ? 0.65 : 0.85, ease: 'power3.out' }
     );
 }
 
@@ -761,6 +793,14 @@ function bindLetter() {
 
 function triggerFireworksAt(clientX, clientY) {
   if (state.stage !== 4 || state.transitioning) return;
+  // 烟花是 6.8 秒的主角：期间把高频粒子层降到 26fps、极光降到 10fps，落下后恢复
+  if (ambient) {
+    quietAmbient();
+    window.clearTimeout(ambientCalmTimer);
+    ambientCalmTimer = window.setTimeout(() => {
+      resumeAmbient();
+    }, CONFIG.fireworks.durationMs + 1200);
+  }
   const orb = $('#fireworks-trigger');
   if (orb && !quality.reduced) {
     gsap.killTweensOf(orb);
@@ -808,6 +848,10 @@ function bindFireworks() {
 
 function replay() {
   if (state.transitioning) return;
+  if (ambient) {
+    window.clearTimeout(ambientCalmTimer);
+    resumeAmbient();
+  }
   music.reset();
   fireworks.reset();
   resetLetter();
@@ -817,12 +861,200 @@ function replay() {
   goToStage(1);
 }
 
+/* ───────────────────────────── 液态玻璃：桌面端按需加载 ───────────────────────────── */
+
+let liquidGlassPromise = null;
+const glassPieces = new Map();
+const glassRequested = new Set();
+
+function scheduleLiquidGlass(selector) {
+  if (!quality.useSvgGlass || glassRequested.has(selector)) return;
+  glassRequested.add(selector);
+  window.setTimeout(() => {
+    applyLiquidGlass(selector).catch(() => glassRequested.delete(selector));
+  }, 120);
+}
+
+async function applyLiquidGlass(selector) {
+  if (!quality.useSvgGlass) return;
+  const element = $(selector);
+  if (!element || glassPieces.has(element)) return;
+  if (!liquidGlassPromise) {
+    liquidGlassPromise = import('../vendor/liquid-glass-svg/index.js');
+  }
+  const module = await liquidGlassPromise;
+  if (!element.isConnected || glassPieces.has(element)) return;
+  try {
+    const options = JSON.parse(element.getAttribute('data-liquid-glass') || '{}');
+    glassPieces.set(element, module.liquidGlass(element, options));
+  } catch {
+    glassRequested.delete(selector);
+  }
+}
+
+/* ───────────────────────────── 全屏 / 沉浸模式 ───────────────────────────── */
+
+let fsMode = null; // 'native' | 'fallback' | null
+let fsHintTimer = null;
+
+function isNativeFullscreen() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function showFsHint(text, duration = 4200) {
+  const hint = $('#fs-hint');
+  if (!hint) return;
+  hint.textContent = text;
+  hint.classList.add('is-visible');
+  window.clearTimeout(fsHintTimer);
+  if (duration > 0) {
+    fsHintTimer = window.setTimeout(() => hint.classList.remove('is-visible'), duration);
+  }
+}
+
+function updateFullscreenUI() {
+  const button = $('#fullscreen-toggle');
+  if (!button) return;
+  const active = fsMode !== null;
+  button.classList.toggle('is-active', active);
+  button.setAttribute('aria-pressed', String(active));
+  button.setAttribute(
+    'aria-label',
+    active
+      ? '退出全屏沉浸模式（快捷键 F，或双击左上角印记）'
+      : '进入全屏沉浸模式（快捷键 F，或双击左上角印记）'
+  );
+  button.setAttribute('title', active ? '退出全屏 / 沉浸模式（F）' : '进入全屏 / 沉浸模式（F）');
+}
+
+function setFallbackImmersive(active, message) {
+  fsMode = active ? 'fallback' : null;
+  document.body.classList.toggle('is-immersive', active);
+  if (!active) document.body.classList.remove('is-native-fullscreen');
+  updateFullscreenUI();
+  if (active && message) showFsHint(message, 5200);
+}
+
+function handleFullscreenChange() {
+  if (isNativeFullscreen()) {
+    fsMode = 'native';
+    document.body.classList.add('is-native-fullscreen');
+    document.body.classList.remove('is-immersive');
+    updateFullscreenUI();
+    showFsHint('已进入全屏 · 按 Esc 或点右上角「退出」恢复', 3600);
+  } else if (fsMode === 'native') {
+    fsMode = null;
+    document.body.classList.remove('is-native-fullscreen');
+    updateFullscreenUI();
+    showFsHint('已退出全屏', 2200);
+  }
+}
+
+async function toggleFullscreen() {
+  if (fsMode === 'fallback') {
+    setFallbackImmersive(false);
+    showFsHint('已退出沉浸模式', 2200);
+    return;
+  }
+
+  if (isNativeFullscreen()) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch {
+      showFsHint('退出全屏失败，请再试一次', 2600);
+    }
+    return;
+  }
+
+  const root = document.documentElement;
+  const request = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!request) {
+    setFallbackImmersive(true, '当前浏览器不支持原生全屏，已启用沉浸模式');
+    return;
+  }
+
+  try {
+    await request.call(root, { navigationUI: 'hide' });
+    if (isNativeFullscreen() && fsMode !== 'native') handleFullscreenChange();
+  } catch {
+    setFallbackImmersive(true, '浏览器限制了全屏，已启用沉浸模式');
+  }
+}
+
+function bindFullscreen() {
+  const button = $('#fullscreen-toggle');
+  const brand = $('#hud-brand');
+
+  button?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleFullscreen();
+  });
+
+  // 手势：手机双击 / 电脑双击左上角印记
+  let lastBrandTap = 0;
+  brand?.addEventListener('click', () => {
+    const now = performance.now();
+    if (now - lastBrandTap < 380) {
+      lastBrandTap = 0;
+      toggleFullscreen();
+    } else {
+      lastBrandTap = now;
+    }
+  });
+
+  // 快捷键：F 进入/退出全屏；沉浸降级模式下 Esc 退出
+  window.addEventListener('keydown', (event) => {
+    const target = event.target;
+    const typing =
+      target instanceof HTMLElement &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+
+    if (event.key === 'f' || event.key === 'F') {
+      event.preventDefault();
+      toggleFullscreen();
+    } else if (event.key === 'Escape' && fsMode === 'fallback') {
+      setFallbackImmersive(false);
+      showFsHint('已退出沉浸模式', 2200);
+    }
+  });
+
+  document.addEventListener('fullscreenchange', handleFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+  document.addEventListener('fullscreenerror', () => {
+    if (fsMode !== 'native') setFallbackImmersive(true, '浏览器限制了全屏，已启用沉浸模式');
+  });
+
+  updateFullscreenUI();
+}
+
+function showInitialFsHint() {
+  if (fsMode) return;
+  try {
+    if (window.sessionStorage.getItem('fs-hint-seen') === '1') return;
+    window.sessionStorage.setItem('fs-hint-seen', '1');
+  } catch {
+    /* 隐私模式下忽略 sessionStorage */
+  }
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  showFsHint(
+    touch ? '轻触右上角「沉浸」 · 双击左上角印记也可' : '按 F 或双击左上角印记，进入全屏沉浸模式',
+    5200
+  );
+}
+
 /* ───────────────────────────── 启动 ───────────────────────────── */
 
-initScene({ isLowPower: quality.lowPower, reducedMotion: quality.reduced });
 renderTimeline();
 renderFinale();
 buildLetterDots();
+
+let ambient = null;
+function startAmbientWhenIdle() {
+  if (ambient) return;
+  ambient = initAmbient({ quality, ticker: gsap.ticker });
+}
 
 const music = createMusicPlayer(CONFIG.audio, {
   onChange: updateMusicUI,
@@ -844,12 +1076,25 @@ bindMusic(music);
 bindGate();
 bindLetter();
 bindFireworks();
+bindFullscreen();
 $('#to-letter')?.addEventListener('click', () => goToStage(3));
 $('#replay')?.addEventListener('click', replay);
 
 updateHUD(1);
 updateCodeCells();
+scheduleLiquidGlass('#gate-card');
 animateGateIn();
+// 首屏 DOM/CSS 先绘制，再在空闲时构建离屏精灵并启动持续氛围，避免阻塞 FCP
+if ('requestIdleCallback' in window) window.requestIdleCallback(startAmbientWhenIdle, { timeout: 450 });
+else window.setTimeout(startAmbientWhenIdle, 60);
+window.setTimeout(showInitialFsHint, 1600);
+// 首屏可交互先出现；约 1.2 秒后再在空闲时预热阶段 4 的烟花引擎，
+// 避免用户进入阶段 4 时才开始解析 131KB 的 tsParticles 而造成长帧。
+if (!quality.lowPower) {
+  window.setTimeout(() => {
+    fireworks.warmup();
+  }, 1200);
+}
 
 // 调试/扩展钩子：打开控制台可查看当前状态；不影响正常流程
 window.__LETTER_350__ = {
@@ -859,5 +1104,12 @@ window.__LETTER_350__ = {
   },
   music,
   fireworks,
+  get ambient() {
+    return ambient;
+  },
+  quality,
+  get fsMode() {
+    return fsMode;
+  },
   goToStage,
 };

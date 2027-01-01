@@ -6,7 +6,7 @@
 
 @font-face {
   font-family: "Noto Serif SC";
-  src: url("../vendor/fonts/noto-serif-sc-300.woff2") format("woff2");
+  src: url("../vendor/fonts/noto-serif-sc-300-subset.woff2") format("woff2");
   font-style: normal;
   font-weight: 300;
   font-display: swap;
@@ -14,7 +14,7 @@
 
 @font-face {
   font-family: "Noto Serif SC";
-  src: url("../vendor/fonts/noto-serif-sc-400.woff2") format("woff2");
+  src: url("../vendor/fonts/noto-serif-sc-400-subset.woff2") format("woff2");
   font-style: normal;
   font-weight: 400;
   font-display: swap;

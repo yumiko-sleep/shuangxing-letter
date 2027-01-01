@@ -6,7 +6,28 @@
  * - 文件存在：html5 流式加载、淡入淡出、循环 / 重播
  */
 export function createMusicPlayer(config, handlers = {}) {
-  const hasHowler = typeof window !== 'undefined' && typeof window.Howl === 'function';
+  let howlerPromise = null;
+  const ensureHowler = () => {
+    if (typeof window !== 'undefined' && typeof window.Howl === 'function') return Promise.resolve(true);
+    if (!howlerPromise) {
+      howlerPromise = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = '../vendor/howler/howler.min.js';
+        script.async = true;
+        script.onload = () => {
+          if (typeof window.Howl !== 'function') howlerPromise = null;
+          resolve(typeof window.Howl === 'function');
+        };
+        script.onerror = () => {
+          howlerPromise = null;
+          resolve(false);
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return howlerPromise;
+  };
+
   const fadeInMs = config.fadeInMs ?? 1600;
   const fadeOutMs = config.fadeOutMs ?? 700;
   const volume = config.volume ?? 0.82;
@@ -86,7 +107,7 @@ export function createMusicPlayer(config, handlers = {}) {
   }
 
   function loadAndPlay() {
-    if (!hasHowler) {
+    if (typeof window.Howl !== 'function') {
       markMissing(true);
       return;
     }
@@ -156,7 +177,7 @@ export function createMusicPlayer(config, handlers = {}) {
     }
   }
 
-  function toggle() {
+  async function toggle() {
     if (state.status === 'loading') return;
     if (state.status === 'playing') {
       if (!sound) {
@@ -183,6 +204,13 @@ export function createMusicPlayer(config, handlers = {}) {
     }
     if (state.status === 'paused' && sound && sound.state() === 'loaded') {
       startPlayback();
+      return;
+    }
+    // 首次点击音乐按钮时才加载 Howler（约 36KB），不占首屏关键路径
+    setStatus('loading', `正在放下 ${config.artist}《${config.title}》…`);
+    const ready = await ensureHowler();
+    if (!ready) {
+      markMissing(true);
       return;
     }
     loadAndPlay();
@@ -225,7 +253,7 @@ export function createMusicPlayer(config, handlers = {}) {
       ...state,
       playing: state.status === 'playing',
       loadedOnce,
-      hasHowler,
+      hasHowler: typeof window !== 'undefined' && typeof window.Howl === 'function',
     };
   }
 
